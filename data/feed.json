@@ -1,0 +1,86 @@
+{
+  "schema_version": "1.0",
+  "is_sample": true,
+  "publication_state": "demo",
+  "edition_date": "SYNTHETIC",
+  "updated_at": "SYNTHETIC_FIXTURE_ONLY",
+  "articles": [
+    {
+      "id": "synthetic-runtime-lab-writer-a",
+      "writer_id": "writer-a",
+      "genre": "news",
+      "badge": "LAB",
+      "date": "2030-01-02",
+      "rank": 1,
+      "group": "both",
+      "media": null,
+      "video": null,
+      "title": "合成記事 A",
+      "short": "架空ライターの署名と素材なし表示を確認するための合成記事です。",
+      "platform": "Synthetic platform",
+      "series_guide": null,
+      "editorial": {
+        "angle": "編集視点 A",
+        "teaser": "合成fixtureの短い紹介文です。",
+        "comment": "この文章はライター視点パネルの表示確認用です。"
+      },
+      "why": "表示確認専用の合成データです。",
+      "details": "実在のニュース、人物、作品を示しません。",
+      "sources": [],
+      "quotes": [],
+      "explain": null
+    },
+    {
+      "id": "synthetic-runtime-lab-writer-b",
+      "writer_id": "writer-b",
+      "genre": "news",
+      "badge": "LAB",
+      "date": "2030-01-02",
+      "rank": 2,
+      "group": "both",
+      "media": "./assets/synthetic-artwork.svg",
+      "video": null,
+      "title": "合成記事 B",
+      "short": "架空ライターの署名と素材なし表示を確認するための合成記事です。",
+      "platform": "Synthetic platform",
+      "series_guide": null,
+      "editorial": {
+        "angle": "編集視点 B",
+        "teaser": "合成fixtureの短い紹介文です。",
+        "comment": "この文章はライター視点パネルの表示確認用です。"
+      },
+      "why": "表示確認専用の合成データです。",
+      "details": "実在のニュース、人物、作品を示しません。",
+      "sources": [],
+      "quotes": [],
+      "explain": null
+    },
+    {
+      "id": "synthetic-runtime-lab-writer-c",
+      "writer_id": "writer-c",
+      "genre": "news",
+      "badge": "LAB",
+      "date": "2030-01-02",
+      "rank": 3,
+      "group": "both",
+      "media": null,
+      "video": "synthetic-video",
+      "title": "合成記事 C",
+      "short": "架空ライターの署名と素材なし表示を確認するための合成記事です。",
+      "platform": "Synthetic platform",
+      "series_guide": null,
+      "editorial": {
+        "angle": "編集視点 C",
+        "teaser": "合成fixtureの短い紹介文です。",
+        "comment": "この文章はライター視点パネルの表示確認用です。"
+      },
+      "why": "表示確認専用の合成データです。",
+      "details": "実在のニュース、人物、作品を示しません。",
+      "sources": [],
+      "quotes": [],
+      "explain": null,
+      "videoName": "自作合成動画 fixture"
+    }
+  ],
+  "editorial_letters": []
+}

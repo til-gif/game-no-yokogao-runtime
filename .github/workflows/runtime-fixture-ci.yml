@@ -1,0 +1,38 @@
+name: Synthetic runtime fixture CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  synthetic-fixture:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 24
+      - name: Check fixture, file allowlist, and SHA-256 inventory
+        run: python3 scripts/check_runtime_candidate.py
+      - name: Check JavaScript syntax
+        run: node --check assets/app.js && node --check tests/browser-runtime.cjs
+      - name: Install pinned browser test tooling in the runner temp directory
+        run: npm install --prefix "$RUNNER_TEMP/runtime-browser" --no-save --no-package-lock playwright@1.56.1
+      - name: Install headless Chromium
+        run: '"$RUNNER_TEMP/runtime-browser/node_modules/.bin/playwright" install chromium'
+      - name: Verify desktop and mobile interactions over isolated loopback HTTP
+        env:
+          PLAYWRIGHT_MODULE: ${{ runner.temp }}/runtime-browser/node_modules/playwright
+          RUNTIME_SCREENSHOT_DIR: ${{ runner.temp }}/runtime-screenshots
+        run: node tests/browser-runtime.cjs
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: synthetic-runtime-browser-screenshots
+          path: ${{ runner.temp }}/runtime-screenshots/
+          if-no-files-found: ignore
+          retention-days: 3

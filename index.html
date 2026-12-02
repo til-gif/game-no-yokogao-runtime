@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="ja" class="light"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#f7f7ff"><meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'self'; object-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' https:; connect-src 'self'; frame-src https://www.youtube-nocookie.com; form-action 'none'; upgrade-insecure-requests">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta name="description" content="Synthetic static reader demo.">
+<title>Synthetic Reader</title>
+<link rel="icon" href="./assets/favicon.svg" type="image/svg+xml">
+<link rel="icon" href="./assets/favicon-32.png" type="image/png" sizes="32x32">
+<link rel="apple-touch-icon" href="./assets/apple-touch-icon.png" sizes="180x180">
+<link rel="stylesheet" href="./assets/styles.css"></head><body>
+<div class="app">
+<header class="masthead"><div class="headrow"><div class="brand-title">
+<span class="logo" data-brand-name>サイト</span><picture id="brandPicture" class="brand-picture" hidden><img id="brandImage" class="brand-wordmark" alt="" width="1040" height="385"></picture>
+</div><button id="headFeature" type="button" class="header-feature" hidden></button><button type="button" class="quick-search" data-search-open aria-label="ニュースを検索">⌕</button><button id="theme" class="theme" aria-label="配色の切替">◐</button></div><nav class="desktop-nav" aria-label="主要ページ"><button type="button" class="desktop-link on" data-nav="home">ホーム</button><button type="button" class="desktop-link" data-nav="archive">アーカイブ</button><button type="button" class="desktop-link" data-nav="saved">保存</button><button type="button" class="desktop-link" data-nav="letters">編集部たより</button></nav><nav id="subtabs" class="subtabs" aria-label="ホームのニュース分類"><button class="subtab on" data-hometab="flash">⚡ 速報</button><button class="subtab" data-hometab="daily">☀ 朝刊</button></nav></header>
+<main id="main" aria-live="polite"><div class="loadscreen"><h2>サイトを読み込み中…</h2><p>記事データを取得しています。</p></div></main>
+</div>
+<nav class="bottom" aria-label="主要メニュー"><div class="bottominner">
+<button class="navbtn on" data-nav="home"><span class="glyph">⌂</span>ホーム</button>
+<button class="navbtn" data-nav="archive"><span class="glyph">▤</span>アーカイブ</button>
+<button class="navbtn" data-nav="saved"><span class="glyph">♡</span>保存</button>
+<button class="navbtn" data-nav="letters"><span class="glyph">✦</span>編集部たより</button>
+</div></nav>
+<div id="modalMount"></div>
+<footer class="site-footer" aria-label="サイト情報"><p class="site-disclaimer" data-site-disclaimer>このデモは合成データを表示します。実ニュースや公開済み情報ではありません。</p><a href="./about.html" data-about-link>運営方針・著作権・プライバシー</a></footer>
+<script src="./assets/app.js" defer></script></body></html>

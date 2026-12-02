@@ -1,0 +1,137 @@
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const http = require('node:http');
+const os = require('node:os');
+const { once } = require('node:events');
+const path = require('node:path');
+const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
+
+const root = path.resolve(__dirname, '..');
+const screenshots = process.env.RUNTIME_SCREENSHOT_DIR || fs.mkdtempSync(path.join(os.tmpdir(), 'runtime-screenshots-'));
+
+const fixtureFiles = new Map([
+  ['/index.html', 'text/html; charset=utf-8'],
+  ['/assets/app.js', 'text/javascript; charset=utf-8'],
+  ['/assets/styles.css', 'text/css; charset=utf-8'],
+  ['/assets/synthetic-artwork.svg', 'image/svg+xml'],
+  ['/assets/synthetic-avatar-a.svg', 'image/svg+xml'],
+  ['/assets/synthetic-avatar-b.svg', 'image/svg+xml'],
+  ['/assets/synthetic-avatar-c.svg', 'image/svg+xml'],
+  ['/assets/synthetic-video.webm', 'video/webm']
+]);
+
+// The shared HTML declares private site icons. The synthetic fixture has no icons.
+const emptyIcons = new Set(['/favicon.ico', '/assets/favicon.svg', '/assets/favicon-32.png']);
+
+function serveFixture(request, response) {
+  const contentType = fixtureFiles.get(request.url);
+  if (request.method !== 'GET' || !contentType) {
+    response.writeHead(request.method === 'GET' && emptyIcons.has(request.url) ? 204 : 404).end();
+    return;
+  }
+  const body = fs.readFileSync(path.join(root, request.url.slice(1)));
+  response.writeHead(200, { 'content-type': contentType, 'content-length': body.length });
+  response.end(body);
+}
+
+async function main() {
+  fs.mkdirSync(screenshots, { recursive: true });
+  const config = fs.readFileSync(path.join(root, 'data/site-config.json'), 'utf8');
+  const feed = fs.readFileSync(path.join(root, 'data/feed.json'), 'utf8');
+  const server = http.createServer(serveFixture);
+  let browser;
+  try {
+    server.listen(0, '127.0.0.1');
+    await once(server, 'listening');
+    const origin = 'http://127.0.0.1:' + server.address().port;
+    browser = await chromium.launch({
+      headless: true,
+      executablePath: process.env.CHROMIUM_EXECUTABLE || undefined
+    });
+    const context = await browser.newContext({ viewport: { width: 1440, height: 1000 }, serviceWorkers: 'block' });
+    const page = await context.newPage();
+    const unexpectedRequests = [];
+    await page.addInitScript(({ configBody, feedBody }) => {
+      const allowed = new Map([
+        ['./data/site-config.json', configBody],
+        ['./data/feed.json', feedBody]
+      ]);
+      window.fetch = async (input) => {
+        const url = typeof input === 'string' ? input : input.url;
+        if (!allowed.has(url)) { window.__unexpectedRequests.push(url); throw new Error('Unexpected request: ' + url); }
+        return new Response(allowed.get(url), { status: 200, headers: { 'content-type': 'application/json' } });
+      };
+      window.__unexpectedRequests = [];
+    }, { configBody: config, feedBody: feed });
+    await context.route('**/*', route => {
+      const url = new URL(route.request().url());
+      if (url.origin === origin && !url.search && (fixtureFiles.has(url.pathname) || emptyIcons.has(url.pathname))) {
+        return route.continue();
+      }
+      unexpectedRequests.push(url.href);
+      return route.abort();
+    });
+    await context.routeWebSocket(/.*/, socket => {
+      unexpectedRequests.push(socket.url());
+      socket.close();
+    });
+    await page.goto(origin + '/index.html');
+
+    await page.locator('.story').first().waitFor();
+    assert.equal(await page.locator('.story').count(), 3, 'synthetic article list renders');
+    assert.equal(await page.locator('.story h2').first().innerText(), '合成記事 A', 'fixture title is displayed');
+    assert.ok(await page.locator('.logo').innerText().then(t => t.includes('Fixture Press')), 'brand comes from site config');
+    await page.screenshot({ path: path.join(screenshots, 'desktop-list.png'), fullPage: true });
+
+    const search = page.getByRole('searchbox', { name: 'ニュースの検索' }).first();
+    await search.fill('合成記事 B');
+    assert.equal(await page.locator('.story').count(), 1, 'search filters the fixture list');
+    await search.fill('');
+
+    await page.locator('[data-detail="synthetic-runtime-lab-writer-b"]:visible').first().click();
+    await page.getByRole('dialog').waitFor();
+    assert.ok(await page.locator('.article-hero img').count() || await page.locator('.visual img').count(), 'local synthetic image is shown');
+    assert.ok((await page.locator('.author-signature').innerText()).includes('Synthetic Writer B'), 'configured writer signature is shown');
+    const portrait = page.locator('.author-signature .writer-avatar');
+    assert.ok(await portrait.count(), 'portrait is supplied by site configuration');
+    assert.ok(await portrait.isVisible() && await portrait.evaluate(async img => {
+      await img.decode();
+      return img.naturalWidth > 0;
+    }), 'a visible portrait decodes successfully');
+    await page.getByRole('button', { name: '記事を閉じる' }).click();
+
+    await page.locator('[data-detail="synthetic-runtime-lab-writer-c"]:visible').first().click();
+    await page.getByRole('dialog').waitFor();
+    assert.equal(await page.locator('video[data-runtime-mock="true"]').count(), 1, 'video is a local mock, not a remote embed');
+    assert.ok(await page.locator('video source[src^="./assets/"]').count(), 'video source is a repository-local synthetic asset');
+    await page.locator('video[data-runtime-mock="true"]').evaluate(video => video.play());
+    await page.waitForFunction(() => document.querySelector('video[data-runtime-mock="true"]').currentTime > 0);
+    await page.locator('video[data-runtime-mock="true"]').scrollIntoViewIfNeeded();
+    await page.screenshot({ path: path.join(screenshots, 'desktop-video.png'), fullPage: true });
+    await page.getByRole('button', { name: '記事を閉じる' }).click();
+    await page.locator('[data-play="synthetic-runtime-lab-writer-c"]:visible').click();
+    assert.equal(await page.locator('[role="dialog"] video[data-runtime-mock="true"]').count(), 1, 'video play control opens the local video mock');
+    await page.getByRole('button', { name: '記事を閉じる' }).click();
+
+    await page.locator('[data-save="synthetic-runtime-lab-writer-a"]:visible').first().click();
+    await page.locator('[data-nav="saved"]:visible').first().click();
+    assert.ok((await page.locator('#main').innerText()).includes('合成記事 A'), 'saved article is visible in saved view');
+    assert.equal(await page.evaluate(() => localStorage.getItem('fixture-press-saved-v01') !== null), true, 'storage namespace comes from site config');
+
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.locator('[data-nav="home"]:visible').first().click();
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth), true, 'mobile layout has no horizontal overflow');
+    await page.screenshot({ path: path.join(screenshots, 'mobile-list.png'), fullPage: true });
+    await page.locator('[data-detail="synthetic-runtime-lab-writer-a"]:visible').first().click();
+    assert.ok(await page.locator('.author-signature').isVisible(), 'mobile article detail and author signature render');
+    await page.screenshot({ path: path.join(screenshots, 'mobile-detail.png'), fullPage: true });
+
+    assert.deepEqual(unexpectedRequests, [], 'runtime made no network requests outside the synthetic fixture');
+    assert.deepEqual(await page.evaluate(() => window.__unexpectedRequests), [], 'data loader only requested fixture files');
+    console.log('PASS list/detail/search/save/signature/image/video/desktop+mobile; unexpected requests: 0');
+  } finally {
+    try { await browser?.close(); } finally { server.close(); }
+  }
+}
+
+main().catch(error => { console.error(error); process.exitCode = 1; });

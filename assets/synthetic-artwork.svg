@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 360" role="img" aria-label="Synthetic geometric artwork">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#554d89"/><stop offset="1" stop-color="#183d58"/></linearGradient>
+  </defs>
+  <rect width="640" height="360" fill="url(#bg)"/>
+  <circle cx="452" cy="142" r="86" fill="#95d9da" fill-opacity=".65"/>
+  <path d="M0 294 187 142l124 108 92-73 237 183H0Z" fill="#162c47" fill-opacity=".78"/>
+  <path d="m132 82 25 43 50 8-36 34 9 50-48-23-44 23 8-50-36-34 50-8z" fill="#f7dc96"/>
+</svg>

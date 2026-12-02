@@ -1,0 +1,48 @@
+{
+  "schema_version": "1.0",
+  "brand": {
+    "name": "Fixture Press",
+    "title": "Fixture Press | Synthetic Reader",
+    "description": "Synthetic article reader fixture"
+  },
+  "footer": {
+    "disclaimer": "このデモは合成データを表示します。実ニュースや公開済み情報ではありません。",
+    "about_label": "運営方針・著作権・プライバシー",
+    "about_href": "./about.html"
+  },
+  "storage_namespace": "fixture-press",
+  "video": {
+    "mode": "mock",
+    "source": "./assets/synthetic-video.webm",
+    "poster": "./assets/synthetic-artwork.svg"
+  },
+  "writers": [
+    {
+      "id": "writer-a",
+      "name": "Synthetic Writer A",
+      "portrait": "./assets/synthetic-avatar-a.svg",
+      "beat": "Synthetic beat A",
+      "short": "合成プロフィール A",
+      "personality": "表示確認用の合成ライターです。",
+      "style_slot": "writer-a"
+    },
+    {
+      "id": "writer-b",
+      "name": "Synthetic Writer B",
+      "portrait": "./assets/synthetic-avatar-b.svg",
+      "beat": "Synthetic beat B",
+      "short": "合成プロフィール B",
+      "personality": "表示確認用の合成ライターです。",
+      "style_slot": "writer-b"
+    },
+    {
+      "id": "writer-c",
+      "name": "Synthetic Writer C",
+      "portrait": "./assets/synthetic-avatar-c.svg",
+      "beat": "Synthetic beat C",
+      "short": "合成プロフィール C",
+      "personality": "表示確認用の合成ライターです。",
+      "style_slot": "writer-c"
+    }
+  ]
+}
