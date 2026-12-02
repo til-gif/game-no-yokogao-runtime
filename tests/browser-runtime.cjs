@@ -134,9 +134,6 @@ async function main() {
     assert.ok(await page.locator('.author-signature').isVisible(), 'mobile article detail and author signature render');
     await page.screenshot({ path: path.join(screenshots, 'mobile-detail.png'), fullPage: true });
 
-    assert.deepEqual(unexpectedRequests, [], 'runtime made no network requests outside the synthetic fixture');
-    assert.deepEqual(await page.evaluate(() => window.__unexpectedRequests), [], 'data loader only requested fixture files');
-
     const logoPage = await context.newPage();
     await logoPage.goto(origin + '/index.html#configured-logo');
     await logoPage.locator('#brandImage').waitFor({ state: 'visible' });
@@ -147,6 +144,10 @@ async function main() {
     }), 'configured image logo loads successfully');
     await logoPage.setViewportSize({ width: 390, height: 844 });
     assert.ok(await logoPage.locator('#brandPicture').isVisible(), 'configured image logo remains visible on mobile');
+
+    assert.deepEqual(unexpectedRequests, [], 'runtime made no network requests outside the synthetic fixture across all scenarios');
+    assert.deepEqual(await page.evaluate(() => window.__unexpectedRequests), [], 'main page data loader only requested fixture files');
+    assert.deepEqual(await logoPage.evaluate(() => window.__unexpectedRequests), [], 'configured-logo page data loader only requested fixture files');
     console.log('PASS list/detail/search/save/signature/image/video/desktop+mobile; unexpected requests: 0');
   } finally {
     try { await browser?.close(); } finally { server.close(); }
