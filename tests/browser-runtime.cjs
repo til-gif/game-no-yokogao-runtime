@@ -51,9 +51,13 @@ async function main() {
     const context = await browser.newContext({ viewport: { width: 1440, height: 1000 }, serviceWorkers: 'block' });
     const page = await context.newPage();
     const unexpectedRequests = [];
-    await page.addInitScript(({ configBody, feedBody }) => {
+    await context.addInitScript(({ configBody, feedBody }) => {
+      const siteConfig = JSON.parse(configBody);
+      if (window.location.hash === '#configured-logo') {
+        siteConfig.brand.logo = './assets/synthetic-artwork.svg';
+      }
       const allowed = new Map([
-        ['./data/site-config.json', configBody],
+        ['./data/site-config.json', JSON.stringify(siteConfig)],
         ['./data/feed.json', feedBody]
       ]);
       window.fetch = async (input) => {
@@ -78,6 +82,8 @@ async function main() {
     await page.goto(origin + '/index.html');
 
     await page.locator('.story').first().waitFor();
+    assert.equal(await page.locator('#brandPicture').isVisible(), false, 'logo image frame stays hidden without a configured logo');
+    assert.equal(await page.locator('.logo').isVisible(), true, 'text logo is visible without a configured logo');
     assert.equal(await page.locator('.story').count(), 3, 'synthetic article list renders');
     assert.equal(await page.locator('.story h2').first().innerText(), '合成記事 A', 'fixture title is displayed');
     assert.ok(await page.locator('.logo').innerText().then(t => t.includes('Fixture Press')), 'brand comes from site config');
@@ -121,13 +127,27 @@ async function main() {
     await page.setViewportSize({ width: 390, height: 844 });
     await page.locator('[data-nav="home"]:visible').first().click();
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth), true, 'mobile layout has no horizontal overflow');
+    assert.equal(await page.locator('#brandPicture').isVisible(), false, 'mobile logo image frame stays hidden without a configured logo');
+    assert.equal(await page.locator('.logo').isVisible(), true, 'mobile text logo is visible without a configured logo');
     await page.screenshot({ path: path.join(screenshots, 'mobile-list.png'), fullPage: true });
     await page.locator('[data-detail="synthetic-runtime-lab-writer-a"]:visible').first().click();
     assert.ok(await page.locator('.author-signature').isVisible(), 'mobile article detail and author signature render');
     await page.screenshot({ path: path.join(screenshots, 'mobile-detail.png'), fullPage: true });
 
-    assert.deepEqual(unexpectedRequests, [], 'runtime made no network requests outside the synthetic fixture');
-    assert.deepEqual(await page.evaluate(() => window.__unexpectedRequests), [], 'data loader only requested fixture files');
+    const logoPage = await context.newPage();
+    await logoPage.goto(origin + '/index.html#configured-logo');
+    await logoPage.locator('#brandImage').waitFor({ state: 'visible' });
+    assert.equal(await logoPage.locator('.logo').isVisible(), false, 'configured image logo replaces the text logo');
+    assert.ok(await logoPage.locator('#brandImage').evaluate(async img => {
+      await img.decode();
+      return img.naturalWidth > 0;
+    }), 'configured image logo loads successfully');
+    await logoPage.setViewportSize({ width: 390, height: 844 });
+    assert.ok(await logoPage.locator('#brandPicture').isVisible(), 'configured image logo remains visible on mobile');
+
+    assert.deepEqual(unexpectedRequests, [], 'runtime made no network requests outside the synthetic fixture across all scenarios');
+    assert.deepEqual(await page.evaluate(() => window.__unexpectedRequests), [], 'main page data loader only requested fixture files');
+    assert.deepEqual(await logoPage.evaluate(() => window.__unexpectedRequests), [], 'configured-logo page data loader only requested fixture files');
     console.log('PASS list/detail/search/save/signature/image/video/desktop+mobile; unexpected requests: 0');
   } finally {
     try { await browser?.close(); } finally { server.close(); }

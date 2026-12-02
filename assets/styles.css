@@ -126,6 +126,7 @@ body{background:radial-gradient(ellipse at 18% 0%,color-mix(in srgb,var(--purple
 
 .brand-title{display:flex;flex-direction:column;align-items:flex-start;flex:1;min-width:0}
 .brand-picture{display:block;max-width:100%}
+.brand-picture[hidden]{display:none}
 .brand-picture .brand-wordmark{display:block;width:clamp(195px,60vw,260px);height:auto;max-width:100%;object-fit:contain;filter:drop-shadow(0 2px 3px rgba(50,43,130,.09))}
 .brand-copy{display:flex;flex-direction:column;gap:0;margin-top:2px;min-width:0}
 .brand-mobile-name,.tagline-mobile{display:none}
