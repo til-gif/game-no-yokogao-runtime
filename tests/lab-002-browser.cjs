@@ -23,7 +23,7 @@ async function runLab002({ context, origin, screenshots }) {
   assert.equal(api.fixture.articles.length, 10);
   assert.equal(new Set(api.articleIds).size, 10);
 
-  const comment = '<img src=x onerror=alert(1)> 朝のひとこと。';
+  const comment = '朝の小さな工夫から、いつもの景色が見えてきました。';
   await page.getByLabel('編集部のひとこと').fill(comment);
   const voice = page.locator('#editorVoice');
   const generated = [];
@@ -59,7 +59,7 @@ async function runLab002({ context, origin, screenshots }) {
       assert.deepEqual(result.renderedArticleIds, result.articleIds, 'Canvas renderer retains every selected article');
       assert.equal(result.overflowCount, 0, `long Japanese title fits in ${template} at ${count} stories`);
       assert.equal(result.headlines.length, count, 'package list includes every selected story');
-      assert.ok(result.text.includes('朝のひとこと'), 'post copy includes the editor comment');
+      assert.ok(result.text.includes(comment), 'post copy includes the editor comment');
       assert.ok(result.text.includes('朝刊を読む'), 'post copy contains a read-the-edition CTA');
       assert.ok(result.blobSize > 1000, 'Canvas produces a non-empty PNG');
       assert.deepEqual([result.canvasWidth, result.canvasHeight], [1200, 1500]);
@@ -74,6 +74,9 @@ async function runLab002({ context, origin, screenshots }) {
 
   const safeText = await page.locator('.post-copy').first().innerText();
   assert.ok(safeText.includes(comment));
+  await page.locator('#editorComment').fill('<img src=x onerror=alert(1)>');
+  await page.waitForTimeout(300);
+  assert.ok((await page.locator('.post-copy').first().innerText()).includes('<img src=x onerror=alert(1)>'));
   assert.equal(await page.locator('.post-copy img').count(), 0, 'comment is rendered as text, not markup');
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth), true, 'desktop exhibit has no horizontal overflow');
   await page.setViewportSize({ width: 390, height: 844 });
