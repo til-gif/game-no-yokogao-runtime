@@ -19,7 +19,7 @@ jobs:
       - name: Check fixture, file allowlist, and SHA-256 inventory
         run: python3 scripts/check_runtime_candidate.py
       - name: Check JavaScript syntax
-        run: node --check assets/app.js && node --check tests/browser-runtime.cjs
+        run: node --check assets/app.js && node --check labs/lab-002-morning-promo.js && node --check tests/browser-runtime.cjs && node --check tests/lab-002-browser.cjs
       - name: Install pinned browser test tooling in the runner temp directory
         run: npm install --prefix "$RUNNER_TEMP/runtime-browser" --no-save --no-package-lock playwright@1.56.1
       - name: Install headless Chromium
@@ -32,7 +32,7 @@ jobs:
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
-          name: synthetic-runtime-browser-screenshots
+          name: synthetic-runtime-and-lab002-browser-evidence
           path: ${{ runner.temp }}/runtime-screenshots/
           if-no-files-found: ignore
           retention-days: 3

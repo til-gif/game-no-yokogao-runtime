@@ -10,6 +10,12 @@ EXPECTED = {
     "assets/synthetic-avatar-a.svg", "assets/synthetic-avatar-b.svg", "assets/synthetic-avatar-c.svg",
     "data/feed.json", "data/site-config.json", "scripts/check_runtime_candidate.py",
     "tests/browser-runtime.cjs", ".github/workflows/runtime-fixture-ci.yml",
+    "docs/lab-002-morning-promo-design.md",
+    "docs/lab-002-research-results.md",
+    "docs/superpowers/plans/2026-12-04-lab-002-morning-promo-package.md",
+    "data/lab-002-morning.json", "labs/lab-002-morning-promo.html",
+    "labs/lab-002-morning-promo.css", "labs/lab-002-morning-promo.js",
+    "tests/lab-002-browser.cjs",
 }
 
 def fail(message):
@@ -25,6 +31,7 @@ if any(p.suffix.lower() in {".woff", ".woff2", ".ttf", ".otf", ".png", ".jpg", "
 
 feed = json.loads((ROOT / "data/feed.json").read_text(encoding="utf-8"))
 config = json.loads((ROOT / "data/site-config.json").read_text(encoding="utf-8"))
+lab_feed = json.loads((ROOT / "data/lab-002-morning.json").read_text(encoding="utf-8"))
 if feed.get("is_sample") is not True or feed.get("publication_state") != "demo" or feed.get("writers") is not None:
     fail("feed is not synthetic or still embeds site-person settings")
 if config.get("video", {}).get("mode") != "mock" or len(config.get("writers", [])) != 3:
@@ -33,6 +40,15 @@ if any(not w.get("portrait") for w in config["writers"]) or "writerAvatar" not i
     fail("writer portrait configuration is not separated from the renderer")
 if len(feed.get("articles", [])) != 3 or any(a.get("sources") or a.get("quotes") for a in feed["articles"]):
     fail("fixture contains real-source fields or unexpected article count")
+lab_articles = lab_feed.get("articles", [])
+if len(lab_articles) != 10 or len({a.get("id") for a in lab_articles}) != 10:
+    fail("LAB-002 fixture must contain ten uniquely identified synthetic stories")
+if "架空" not in lab_feed.get("data_notice", "") or sum(not a.get("artwork") for a in lab_articles) < 2:
+    fail("LAB-002 fixture needs a synthetic data notice and missing-art cases")
+if max((len(a.get("title", "")) for a in lab_articles), default=0) < 60:
+    fail("LAB-002 fixture needs a long headline case")
+if any(a.get("artwork") not in {"", "geometric"} for a in lab_articles):
+    fail("LAB-002 fixture contains an unapproved artwork source")
 for article in feed["articles"]:
     media = article.get("media")
     if media and (not media.startswith("./assets/") or not (ROOT / media[2:]).is_file()):

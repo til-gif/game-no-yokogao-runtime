@@ -17,7 +17,11 @@ const fixtureFiles = new Map([
   ['/assets/synthetic-avatar-a.svg', 'image/svg+xml'],
   ['/assets/synthetic-avatar-b.svg', 'image/svg+xml'],
   ['/assets/synthetic-avatar-c.svg', 'image/svg+xml'],
-  ['/assets/synthetic-video.webm', 'video/webm']
+  ['/assets/synthetic-video.webm', 'video/webm'],
+  ['/labs/lab-002-morning-promo.html', 'text/html; charset=utf-8'],
+  ['/labs/lab-002-morning-promo.css', 'text/css; charset=utf-8'],
+  ['/labs/lab-002-morning-promo.js', 'text/javascript; charset=utf-8'],
+  ['/data/lab-002-morning.json', 'application/json; charset=utf-8']
 ]);
 
 // The shared HTML declares private site icons. The synthetic fixture has no icons.
@@ -29,7 +33,9 @@ function serveFixture(request, response) {
     response.writeHead(request.method === 'GET' && emptyIcons.has(request.url) ? 204 : 404).end();
     return;
   }
-  const body = fs.readFileSync(path.join(root, request.url.slice(1)));
+  const filePath = path.join(root, request.url.slice(1));
+  if (!fs.existsSync(filePath)) { response.writeHead(404).end(); return; }
+  const body = fs.readFileSync(filePath);
   response.writeHead(200, { 'content-type': contentType, 'content-length': body.length });
   response.end(body);
 }
@@ -38,6 +44,7 @@ async function main() {
   fs.mkdirSync(screenshots, { recursive: true });
   const config = fs.readFileSync(path.join(root, 'data/site-config.json'), 'utf8');
   const feed = fs.readFileSync(path.join(root, 'data/feed.json'), 'utf8');
+  const labFeed = fs.readFileSync(path.join(root, 'data/lab-002-morning.json'), 'utf8');
   const server = http.createServer(serveFixture);
   let browser;
   try {
@@ -51,14 +58,15 @@ async function main() {
     const context = await browser.newContext({ viewport: { width: 1440, height: 1000 }, serviceWorkers: 'block' });
     const page = await context.newPage();
     const unexpectedRequests = [];
-    await context.addInitScript(({ configBody, feedBody }) => {
+    await context.addInitScript(({ configBody, feedBody, labBody }) => {
       const siteConfig = JSON.parse(configBody);
       if (window.location.hash === '#configured-logo') {
         siteConfig.brand.logo = './assets/synthetic-artwork.svg';
       }
       const allowed = new Map([
         ['./data/site-config.json', JSON.stringify(siteConfig)],
-        ['./data/feed.json', feedBody]
+        ['./data/feed.json', feedBody],
+        ['../data/lab-002-morning.json', labBody]
       ]);
       window.fetch = async (input) => {
         const url = typeof input === 'string' ? input : input.url;
@@ -66,7 +74,7 @@ async function main() {
         return new Response(allowed.get(url), { status: 200, headers: { 'content-type': 'application/json' } });
       };
       window.__unexpectedRequests = [];
-    }, { configBody: config, feedBody: feed });
+    }, { configBody: config, feedBody: feed, labBody: labFeed });
     await context.route('**/*', route => {
       const url = new URL(route.request().url());
       if (url.origin === origin && !url.search && (fixtureFiles.has(url.pathname) || emptyIcons.has(url.pathname))) {
@@ -148,6 +156,7 @@ async function main() {
     assert.deepEqual(unexpectedRequests, [], 'runtime made no network requests outside the synthetic fixture across all scenarios');
     assert.deepEqual(await page.evaluate(() => window.__unexpectedRequests), [], 'main page data loader only requested fixture files');
     assert.deepEqual(await logoPage.evaluate(() => window.__unexpectedRequests), [], 'configured-logo page data loader only requested fixture files');
+    await require('./lab-002-browser.cjs').runLab002({ context, origin, screenshots });
     console.log('PASS list/detail/search/save/signature/image/video/desktop+mobile; unexpected requests: 0');
   } finally {
     try { await browser?.close(); } finally { server.close(); }

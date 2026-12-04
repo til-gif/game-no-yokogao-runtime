@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="robots" content="noindex,nofollow">
+  <title>LAB-002 朝刊広報パッケージ研究</title>
+  <link rel="stylesheet" href="./lab-002-morning-promo.css">
+</head>
+<body>
+  <header class="masthead">
+    <p class="lab-tag">PUBLIC LAB · SYNTHETIC RESEARCH</p>
+    <h1>LAB-002 <span>朝刊広報パッケージ</span></h1>
+    <p>架空の記事を使ったデザイン比較です。実際のニュース、ブランド、人物、投稿先には接続していません。</p>
+  </header>
+  <main>
+    <section class="controls" aria-labelledby="controls-title">
+      <div class="section-heading"><div><p class="eyebrow">ONE EDITION, THREE APPROACHES</p><h2 id="controls-title">同じ号を3つの見せ方に</h2></div><span class="synthetic-pill">合成データ</span></div>
+      <div class="control-grid">
+        <label>記事数<select id="articleCount"><option value="5">5記事</option><option value="7" selected>7記事</option><option value="10">10記事</option></select></label>
+        <label>編集部の声<select id="editorVoice"><option value="observer">観察する編集部</option><option value="systems">仕組みを考える編集部</option><option value="neighbor">読者に寄り添う編集部</option></select></label>
+        <label class="comment-field">編集部のひとこと<textarea id="editorComment" maxlength="120" rows="2" placeholder="今朝の号を読んで感じたことを入力"></textarea><small>120文字まで。入力した言葉を投稿文へそのまま反映します。</small></label>
+      </div>
+      <p class="scenario-note" id="scenarioNote">5・7・10記事、画像なし、長い見出しを含む固定の架空記事で比較します。</p>
+      <p class="generation-error" id="generationError" role="alert" hidden></p>
+    </section>
+    <section class="comparison" aria-labelledby="comparison-title">
+      <div class="section-heading"><div><p class="eyebrow">X TIMELINE SCALE · 350 PX PREVIEW</p><h2 id="comparison-title">投稿全体を見比べる</h2></div><span id="currentCount" class="count-pill">7記事を収録</span></div>
+      <div class="cards" id="cards"></div>
+    </section>
+    <section class="method" aria-labelledby="method-title">
+      <p class="eyebrow">RESEARCH NOTE</p>
+      <h2 id="method-title">生成方法と次の接続点</h2>
+      <div class="method-grid">
+        <p><strong>ブラウザー内Canvas</strong><br>ローカルの号データを5・7・10記事に整え、カードをPNG化します。画像は外部取得せず、挿絵がない記事には図形の代替表現を描きます。</p>
+        <p><strong>人の確認を残す境界</strong><br>編集部の声と担当者のひとことを受け取って投稿案を組み立てます。将来は発行済み号のデータをこの入力形式へ渡せますが、この研究では自動連携・予約・投稿を行いません。</p>
+        <p><strong>生成負荷の見方</strong><br>各カードのブラウザー生成時間、PNG容量、収録数、代替図形数を表示します。端末やフォントで変わる参考値で、毎朝の本番処理時間を保証するものではありません。</p>
+      </div>
+      <p class="decision-note">デザイン選択は未実施です。表紙型・一覧型・中間型を同じ条件でご覧ください。</p>
+    </section>
+  </main>
+  <footer>LAB-002 · 架空データのみ · 発行後の広報体験を調べる研究展示</footer>
+  <script src="./lab-002-morning-promo.js"></script>
+</body>
+</html>

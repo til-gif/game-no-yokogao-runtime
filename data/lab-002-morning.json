@@ -1,0 +1,17 @@
+{
+  "edition_date": "2026-12-04",
+  "edition_label": "朝刊の見どころ",
+  "data_notice": "架空の研究用記事です。実在のニュース、人物、作品とは関係ありません。",
+  "articles": [
+    {"id":"lab002-s01","lead":true,"title":"朝の広場に小さな読書台が登場","dek":"通りがかりに一冊を手に取れる場所をつくりました。","artwork":"","category":"まち"},
+    {"id":"lab002-s02","lead":false,"title":"雨の日の道順を色で伝える案内板","dek":"歩きやすさを確かめながら試作を重ねています。","artwork":"geometric","category":"工夫"},
+    {"id":"lab002-s03","lead":false,"title":"三つの音から生まれた短い合図","dek":"遠くからでも聞き取りやすい音を探しました。","artwork":"geometric","category":"音"},
+    {"id":"lab002-s04","lead":false,"title":"小さな駅の待ち時間を心地よくする工夫","dek":"座る場所と見通しを、利用する人と一緒に考えます。","artwork":"","category":"くらし"},
+    {"id":"lab002-s05","lead":false,"title":"季節の色を集める散歩ノート","dek":"同じ道でも日ごとに違う景色を記録しました。","artwork":"geometric","category":"記録"},
+    {"id":"lab002-s06","lead":false,"title":"ひと休みできる木陰のベンチ計画","dek":"午後の光と風の通り道を観察しています。","artwork":"geometric","category":"まち"},
+    {"id":"lab002-s07","lead":false,"title":"長い見出しの読みやすさを試す架空の記事：小さな図書室で始まった、返却時間に合わせて本棚の並びと案内のことばを少しずつ見直していく取り組み","dek":"見出しが長くても大切な意味が伝わる並べ方を調べます。","artwork":"","category":"読みもの"},
+    {"id":"lab002-s08","lead":false,"title":"朝の市場で見つけた新しい包み方","dek":"紙の使い方を変えて持ち帰りやすくしました。","artwork":"geometric","category":"発見"},
+    {"id":"lab002-s09","lead":false,"title":"水辺の小径をゆっくり歩く会","dek":"歩幅を合わせて周辺の植物を観察します。","artwork":"geometric","category":"自然"},
+    {"id":"lab002-s10","lead":false,"title":"今日の気づきを一行に残す掲示板","dek":"誰でも短いメモを置いていける場所です。","artwork":"geometric","category":"参加"}
+  ]
+}
