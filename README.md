@@ -25,10 +25,11 @@ an editor-authored line and the preview includes the complete selected headline
 list and a read-the-edition prompt. This LAB page is separate from the reader,
 and does not fetch real editions or connect to publishing, a CMS, or an account.
 All stories, editor voices, and artwork stand-ins are synthetic.
-The intermediate package is the highlighted candidate: its short editorial
-comment opens the caption, followed by the lead story, issue count, and read
-prompt. The card keeps four additional headlines visible and signals any
-remaining stories; the full issue list stays available in the exhibit.
+The intermediate package is the human-selected LAB-002 adoption: its short
+editorial comment opens the caption, followed by the lead story, issue count,
+and read prompt. The card keeps four additional headlines visible and signals
+any remaining stories; the full issue list stays available in the exhibit.
+This records a LAB design choice only and does not connect production paths.
 
 ## Scope
 

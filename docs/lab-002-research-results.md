@@ -17,8 +17,8 @@ read-the-edition prompt, PNG download, and local generation metrics.
 
 ## Hybrid candidate refinement
 
-The intermediate treatment is highlighted as the current candidate. Its priority
-is now consistent across the card and the post text:
+The intermediate treatment is the human-selected LAB-002 adoption. Its priority
+is consistent across the card and the post text:
 
 1. **Editor comment:** a human-authored line, capped at 48 characters, opens the
    post text and appears in a short quote band on the image.
@@ -37,6 +37,17 @@ not repeat every headline. At five stories all headlines fit in the card. At
 seven and ten, the card keeps its five-item visual limit and the package list
 retains the complete issue. No real destination URL is used in this synthetic
 preview.
+
+## Human adoption decision
+
+**Decision recorded 2026-12-04:** the human selected the hybrid treatment as
+LAB-002's adopted standard candidate. The choice balances timeline presence,
+lead-story prominence, whole-issue overview, and fit with the editor's comment;
+its five-, seven-, and ten-story cases were verified in the browser exhibit.
+
+This adoption closes the LAB-002 design selection. It records the research
+choice only; it does not authorize a production integration or change any
+runtime, CMS, publishing, or social-posting path.
 
 ## Scenario and generation check
 
@@ -72,4 +83,5 @@ editor voice and an editor-authored comment. A future adapter could pass the
 already-published issue into this boundary and request a render without any
 manual image editing. This research keeps the voice and comment as explicit
 human-authored inputs and implements no production feed adapter or automatic
-publishing. Card design choice remains with the human reviewer.
+publishing. The human design choice is recorded; future production connection
+remains a separate decision and implementation stage.
