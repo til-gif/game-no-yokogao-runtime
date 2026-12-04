@@ -11,7 +11,7 @@
   const TEMPLATES = {
     cover: { title: '表紙型', kind: 'LEAD STORY FIRST', summary: '主役の記事に大きく目を向ける構成。' },
     list: { title: '一覧型', kind: 'EQUAL HEADLINES', summary: '収録ニュースを同じ大きさで並べる構成。' },
-    hybrid: { title: '中間型', kind: 'LEAD + BALANCED INDEX', summary: '主役を示し、残りの記事も並べる構成。' }
+    hybrid: { title: '中間型 · 採用候補', kind: 'EDITOR NOTE + LEAD + INDEX', summary: 'ひとことと主役を先に見せ、見どころと全件数を添える構成。' }
   };
 
   function normalizeEdition(raw, count) {
@@ -26,17 +26,24 @@
     return { date: String(raw.edition_date), label: String(raw.edition_label), articles, leadId: lead.id };
   }
 
-  function buildPostText(edition, voice, comment) {
-    const safeComment = String(comment || '').trim().slice(0, 120);
+  function buildPostText(edition, voice, comment, templateId = 'hybrid') {
+    const safeComment = String(comment || '').trim().slice(0, templateId === 'hybrid' ? 48 : 120);
     const headlineList = edition.articles.map(article => article.title);
+    const lead = edition.articles.find(article => article.id === edition.leadId) || edition.articles[0];
+    const cta = '朝刊を読む →';
+    if (templateId === 'hybrid') {
+      const hook = safeComment ? `「${safeComment}」` : voice.descriptor;
+      const text = [hook, `今朝の主役：${lead.title}`, `全${edition.articles.length}記事を掲載`, cta].join('\n');
+      return { text, headlineList, cta, leadTitle: lead.title };
+    }
     const text = [
       `【${edition.label}｜${edition.date}】`,
       `${voice.label}から、今朝の見どころをお届けします。`,
       safeComment ? `編集部のひとこと：${safeComment}` : voice.descriptor,
       `収録ニュース ${edition.articles.length}本。`,
-      '朝刊を読む →'
+      cta
     ].join('\n');
-    return { text, headlineList, cta: '朝刊を読む →' };
+    return { text, headlineList, cta, leadTitle: lead.title };
   }
 
   function wrapText(ctx, text, x, y, width, lineHeight, maxLines, color) {
@@ -122,19 +129,29 @@
     return { overflow: wrapped.overflow, lines: wrapped.lines.length };
   }
 
+  function drawQuote(ctx, comment, voice) {
+    ctx.fillStyle = '#e5efec'; ctx.fillRect(64, 600, 1072, 132);
+    ctx.fillStyle = COLORS.green; ctx.font = '700 18px sans-serif'; ctx.fillText('編集部のひとこと', 88, 620);
+    const quote = String(comment || '').trim().slice(0, 48) || voice.descriptor;
+    ctx.font = '700 29px sans-serif';
+    wrapText(ctx, `「${quote}」`, 88, 654, 1010, 35, 2, COLORS.ink);
+  }
+
   function drawFooter(ctx) {
     ctx.fillStyle = COLORS.ink; ctx.fillRect(0, 1410, W, 90);
     ctx.fillStyle = COLORS.mint; ctx.font = '700 26px sans-serif'; ctx.fillText('朝刊を読む →', 64, 1439);
     ctx.fillStyle = COLORS.white; ctx.font = '500 16px sans-serif'; ctx.fillText('架空の研究用投稿イメージ', 845, 1446);
   }
 
-  function paint(ctx, templateId, edition, voice) {
+  function paint(ctx, templateId, edition, voice, comment) {
     const template = TEMPLATES[templateId];
     if (!template) throw new Error('カードの型が見つかりません');
     drawBase(ctx, edition, voice, template);
     let overflowCount = 0;
+    const renderedArticleIds = [];
     if (templateId === 'cover') {
       const lead = edition.articles.find(article => article.id === edition.leadId) || edition.articles[0];
+      renderedArticleIds.push(lead.id);
       const leadIndex = edition.articles.indexOf(lead);
       ctx.fillStyle = '#f0d8c6'; ctx.fillRect(64, 320, 1072, 330);
       drawFallback(ctx, lead, 82, 344, 112);
@@ -148,6 +165,7 @@
       remaining.forEach((article, idx) => {
         const col = idx % cols, row = Math.floor(idx / cols);
         const result = drawArticle(ctx, article, { x: 64 + col * (colWidth + gap), y: 680 + row * (rowHeight + gap), width: colWidth, height: rowHeight, index: edition.articles.indexOf(article) });
+        renderedArticleIds.push(article.id);
         if (result.overflow) overflowCount++;
       });
     } else if (templateId === 'list') {
@@ -156,42 +174,60 @@
       const rowHeight = Math.min(211, Math.floor((1072 - gapY * (rows - 1)) / rows));
       edition.articles.forEach((article, idx) => {
         const result = drawArticle(ctx, article, { x: 64 + (idx % cols) * (colWidth + gapX), y: 322 + Math.floor(idx / cols) * (rowHeight + gapY), width: colWidth, height: rowHeight, index: idx });
+        renderedArticleIds.push(article.id);
         if (result.overflow) overflowCount++;
       });
     } else {
       const lead = edition.articles.find(article => article.id === edition.leadId) || edition.articles[0];
       const leadIndex = edition.articles.indexOf(lead);
+      renderedArticleIds.push(lead.id);
       const result = drawArticle(ctx, lead, { x: 64, y: 322, width: 1072, height: 250, index: leadIndex, prominent: true });
       if (result.overflow) overflowCount++;
+      drawQuote(ctx, comment, voice);
       const remaining = edition.articles.filter(article => article.id !== lead.id);
+      const teasers = remaining.slice(0, 4);
       const cols = 2; const gapX = 16, gapY = 14; const colWidth = (1072 - gapX) / 2;
-      const rows = Math.ceil(remaining.length / cols);
-      const rowHeight = Math.min(166, Math.floor((790 - gapY * Math.max(0, rows - 1)) / rows));
-      remaining.forEach((article, idx) => {
-        const result = drawArticle(ctx, article, { x: 64 + (idx % cols) * (colWidth + gapX), y: 600 + Math.floor(idx / cols) * (rowHeight + gapY), width: colWidth, height: rowHeight, index: edition.articles.indexOf(article) });
+      const rows = Math.ceil(teasers.length / cols);
+      const rowHeight = Math.min(290, Math.floor((635 - gapY * Math.max(0, rows - 1)) / rows));
+      ctx.fillStyle = COLORS.green; ctx.font = '700 21px sans-serif';
+      ctx.fillText('今日の見どころ', 64, 754);
+      const moreCount = edition.articles.length - 1 - teasers.length;
+      if (moreCount > 0) {
+        ctx.textAlign = 'right';
+        ctx.fillStyle = COLORS.muted;
+        ctx.fillText(`ほか ${moreCount} 記事も掲載`, 1136, 754);
+        ctx.textAlign = 'left';
+      }
+      teasers.forEach((article, idx) => {
+        const result = drawArticle(ctx, article, { x: 64 + (idx % cols) * (colWidth + gapX), y: 792 + Math.floor(idx / cols) * (rowHeight + gapY), width: colWidth, height: rowHeight, index: edition.articles.indexOf(article) });
+        renderedArticleIds.push(article.id);
         if (result.overflow) overflowCount++;
       });
     }
     drawFooter(ctx);
-    return { overflowCount, renderedArticleIds: edition.articles.map(article => article.id), fallbackCount: edition.articles.filter(article => !article.hasArtwork).length };
+    const renderedStories = edition.articles.filter(article => renderedArticleIds.includes(article.id));
+    const moreCount = templateId === 'hybrid' ? edition.articles.length - renderedArticleIds.length : 0;
+    return { overflowCount, renderedArticleIds, shownHeadlineCount: renderedArticleIds.length, moreCount, fallbackCount: renderedStories.filter(article => !article.hasArtwork).length };
   }
 
   async function renderCard(canvas, templateId, edition, voice, comment) {
     const start = performance.now();
     const ctx = prepareCanvas(canvas);
-    const drawn = paint(ctx, templateId, edition, voice);
+    const drawn = paint(ctx, templateId, edition, voice, comment);
     const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/png'));
     if (!blob) throw new Error('PNGを生成できませんでした');
     const elapsedMs = Math.round((performance.now() - start) * 10) / 10;
-    const result = { blob, elapsedMs, pngBytes: blob.size, includedCount: edition.articles.length, fallbackCount: drawn.fallbackCount, overflowCount: drawn.overflowCount, renderedArticleIds: drawn.renderedArticleIds };
-    window.LabMorningPromo.lastRenderReport = { template: templateId, elapsedMs, pngBytes: blob.size, includedCount: edition.articles.length, fallbackCount: drawn.fallbackCount, overflowCount: drawn.overflowCount };
+    const result = { blob, elapsedMs, pngBytes: blob.size, includedCount: edition.articles.length, shownHeadlineCount: drawn.shownHeadlineCount, moreCount: drawn.moreCount, fallbackCount: drawn.fallbackCount, overflowCount: drawn.overflowCount, renderedArticleIds: drawn.renderedArticleIds };
+    window.LabMorningPromo.lastRenderReport = { template: templateId, elapsedMs, pngBytes: blob.size, includedCount: edition.articles.length, shownHeadlineCount: drawn.shownHeadlineCount, moreCount: drawn.moreCount, fallbackCount: drawn.fallbackCount, overflowCount: drawn.overflowCount };
     return result;
   }
 
   function textElement(tag, className, value) { const element = document.createElement(tag); if (className) element.className = className; element.textContent = value; return element; }
   const fixtureReady = fetch('../data/lab-002-morning.json').then(response => { if (!response.ok) throw new Error('合成記事データを読み込めません'); return response.json(); });
+  let updateSequence = 0;
 
   async function update() {
+    const sequence = ++updateSequence;
     const cards = document.querySelector('#cards');
     const error = document.querySelector('#generationError');
     const select = document.querySelector('#articleCount');
@@ -200,12 +236,14 @@
     error.hidden = true; cards.replaceChildren();
     try {
       const raw = await fixtureReady;
+      if (sequence !== updateSequence) return;
       const edition = normalizeEdition(raw, Number(select.value));
       document.querySelector('#currentCount').textContent = `${edition.articles.length}記事を収録`;
       for (const templateId of Object.keys(TEMPLATES)) {
         const card = document.createElement('article'); card.className = 'package'; card.dataset.template = templateId;
         const info = document.createElement('header'); info.className = 'package-head';
         info.append(textElement('p', 'kind', TEMPLATES[templateId].kind), textElement('h3', '', TEMPLATES[templateId].title), textElement('p', '', TEMPLATES[templateId].summary));
+        if (templateId === 'hybrid') info.append(textElement('p', 'candidate-label', '優先順：ひとこと → 主役 → 見どころ → 全件数 → 誘導'));
         const preview = document.createElement('div'); preview.className = 'phone-preview';
         preview.append(textElement('p', 'timeline-label', 'スマートフォンのタイムライン相当 · 350 px'));
         const canvas = document.createElement('canvas'); canvas.className = 'card-image'; canvas.setAttribute('aria-label', `${TEMPLATES[templateId].title} のカード画像`);
@@ -213,22 +251,25 @@
         preview.append(canvas, image);
         const copy = document.createElement('div'); copy.className = 'package-copy';
         copy.append(textElement('p', 'post-label', '投稿文 · 編集部の声 · ひとこと'));
-        const post = buildPostText(edition, voice, comment);
+        const post = buildPostText(edition, voice, comment, templateId);
         copy.append(textElement('p', 'post-copy', post.text));
-        copy.append(textElement('p', 'post-label', `画像内 ${post.headlineList.length}件の見出し`));
+        const teaserCount = templateId === 'hybrid' ? Math.min(edition.articles.length, 5) : edition.articles.length;
+        copy.append(textElement('p', 'post-label', `画像で ${teaserCount}件を紹介 · 全${post.headlineList.length}件`));
         const list = document.createElement('ol'); list.className = 'story-index';
-        post.headlineList.forEach(title => list.append(textElement('li', '', title)));
+        post.headlineList.forEach((title, index) => list.append(textElement('li', '', `${String(index + 1).padStart(2, '0')}　${title}`)));
         copy.append(list, textElement('p', 'cta-preview', post.cta));
         const actions = document.createElement('div'); actions.className = 'package-actions';
         const button = textElement('button', 'download', 'PNGを保存'); button.type = 'button';
         const metric = textElement('span', 'metrics', '生成中…');
         actions.append(button, metric); copy.append(actions); card.append(info, preview, copy); cards.append(card);
         const rendered = await renderCard(canvas, templateId, edition, voice, comment);
+        if (sequence !== updateSequence) return;
         const objectUrl = URL.createObjectURL(rendered.blob); image.src = objectUrl; image.hidden = false; canvas.hidden = true;
         button.addEventListener('click', () => { const link = document.createElement('a'); link.href = objectUrl; link.download = `lab002-${templateId}-${edition.articles.length}-stories.png`; link.click(); });
-        metric.textContent = `${rendered.elapsedMs} ms · ${(rendered.pngBytes / 1024).toFixed(1)} KB · ${rendered.includedCount}記事 · 図形代替 ${rendered.fallbackCount}件`;
+        metric.textContent = `${rendered.elapsedMs} ms · ${(rendered.pngBytes / 1024).toFixed(1)} KB · 画像 ${rendered.shownHeadlineCount}件／全${rendered.includedCount}件 · ほか ${rendered.moreCount}件 · 図形代替 ${rendered.fallbackCount}件`;
       }
     } catch (failure) {
+      if (sequence !== updateSequence) return;
       error.textContent = `${failure.message}。記事の発行には影響しません。`;
       error.hidden = false;
     }

@@ -15,22 +15,48 @@ read-the-edition prompt, PNG download, and local generation metrics.
 | Equal list | All stories in a two-column grid at matching weight | Quick breadth scan; ten-story cards have denser headline text. |
 | Hybrid | Large lead followed by a balanced two-column index | Keeps a clear entry point while retaining a visible overview. |
 
+## Hybrid candidate refinement
+
+The intermediate treatment is highlighted as the current candidate. Its priority
+is now consistent across the card and the post text:
+
+1. **Editor comment:** a human-authored line, capped at 48 characters, opens the
+   post text and appears in a short quote band on the image.
+2. **Lead story:** the first marked lead title receives the largest headline
+   area and appears immediately after the comment in the post text.
+3. **Daily overview:** four additional readable headlines appear in a two by
+   two card index. At 7 and 10 stories, the image also states how many more
+   stories are in the issue.
+4. **Issue size:** the full article count stays visible in the card masthead and
+   post text.
+5. **Call to action:** “朝刊を読む →” closes the post text and the card.
+
+The complete five, seven, or ten headline list remains below each package in
+the reviewer exhibit. The X-ready caption stays short enough to scan; it does
+not repeat every headline. At five stories all headlines fit in the card. At
+seven and ten, the card keeps its five-item visual limit and the package list
+retains the complete issue. No real destination URL is used in this synthetic
+preview.
+
 ## Scenario and generation check
 
 The browser run covered all 9 combinations of 5, 7, and 10 synthetic stories
 with the three treatments, including missing artwork and a long Japanese title.
-It also replaced the fixture with a second synthetic issue and changed every
-headline and ID; all three renderers used that new content. Assertions confirmed
-all selected IDs remained in each Canvas render, all headlines remained in the
-package list, PNG signatures and 1200 × 1500 dimensions were correct, the long
-headline had no measured overflow, and no external requests occurred.
+For the intermediate candidate it also checked the visible five-story card
+limit, remaining-story badge, comment-first post order, all-count display, and
+CTA-last order. It replaced the fixture with a second synthetic issue and
+changed every headline and ID; all three renderers used that new content.
+Assertions confirmed the selected visible IDs, complete package headline lists,
+PNG signatures and 1200 × 1500 dimensions, bounded long-title layout, a stable
+three-card comparison after rapid selector changes, and zero external requests.
 
-On the selected Chromium environment, the measured Canvas-to-PNG generation
-times ranged from **32.7 to 170.7 ms** and PNG sizes ranged from **162 to 266
-KB** across the nine baseline combinations. Five-story cards used two geometric
-fallback illustrations; the seven- and ten-story cards used three. These are
-single-run local browser observations; device, browser, font, and rendering
-load can change them. They are not a production throughput estimate.
+On the selected Chromium environment, the refined nine-card comparison measured
+Canvas-to-PNG times of **22.6 to 206 ms** with PNG sizes of **162 to 266 KB**.
+The intermediate candidate itself measured **22.6 to 52.1 ms** and **194 to 200
+KB**. It draws two geometric fallback illustrations in each scenario; illustrations
+for full-list-only stories do not add image weight. These are local browser
+observations, and device, browser, font, and rendering load can change them.
+They are not a production throughput estimate.
 
 The comment is inserted as text, including markup-like characters, and cannot
 create DOM elements. A simulated Canvas export failure reports a local image

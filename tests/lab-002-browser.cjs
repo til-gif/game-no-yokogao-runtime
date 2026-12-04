@@ -56,10 +56,21 @@ async function runLab002({ context, origin, screenshots }) {
       }, { template, count });
       assert.equal(result.includedCount, count, `${template} includes all ${count} stories`);
       assert.equal(result.articleIds.length, count);
-      assert.deepEqual(result.renderedArticleIds, result.articleIds, 'Canvas renderer retains every selected article');
+      const expectedCardIds = template === 'hybrid' ? result.articleIds.slice(0, 5) : result.articleIds;
+      assert.deepEqual(result.renderedArticleIds, expectedCardIds, `${template} keeps the intended visual story hierarchy`);
+      if (template === 'hybrid') {
+        assert.equal(result.moreCount, Math.max(0, count - 5), 'hybrid card signals stories omitted from the teaser list');
+        assert.equal(result.shownHeadlineCount, Math.min(count, 5));
+      }
       assert.equal(result.overflowCount, 0, `long Japanese title fits in ${template} at ${count} stories`);
       assert.equal(result.headlines.length, count, 'package list includes every selected story');
-      assert.ok(result.text.includes(comment), 'post copy includes the editor comment');
+      if (template === 'hybrid') {
+        assert.ok(result.text.startsWith(`「${comment}」`), 'editor comment leads the X post text');
+        assert.ok(result.text.includes(result.headlines[0]), 'post text names the lead story');
+        assert.ok(result.text.endsWith('朝刊を読む →'), 'post copy ends with the edition CTA');
+      } else {
+        assert.ok(result.text.includes(comment), 'post copy includes the editor comment');
+      }
       assert.ok(result.text.includes('朝刊を読む'), 'post copy contains a read-the-edition CTA');
       assert.ok(result.blobSize > 1000, 'Canvas produces a non-empty PNG');
       assert.deepEqual([result.canvasWidth, result.canvasHeight], [1200, 1500]);
@@ -69,11 +80,30 @@ async function runLab002({ context, origin, screenshots }) {
       generated.push({ count, template, bytes: result.pngBytes, elapsedMs: result.elapsedMs, fallbackCount: result.fallbackCount });
       fs.writeFileSync(path.join(screenshots, `lab002-card-${template}-${count}.png`), Buffer.from(result.pngDataUrl.split(',')[1], 'base64'));
     }
+    await page.waitForFunction(() => {
+      const metrics = [...document.querySelectorAll('.package .metrics')];
+      return metrics.length === 3 && metrics.every(item => item.textContent.includes('KB'));
+    }, null, { timeout: 8000 }).catch(async failure => {
+      console.error('LAB UI debug:', JSON.stringify({ cards: await page.locator('#cards').innerText(), error: await page.locator('#generationError').innerText() }));
+      throw failure;
+    });
+    for (const template of ['cover', 'list', 'hybrid']) {
+      assert.equal(await page.locator(`[data-template="${template}"] .story-index li`).count(), count, `${template} package list contains all ${count} stories`);
+    }
+    assert.ok(await page.locator('[data-template="hybrid"] .candidate-label').isVisible(), 'intermediate candidate is visibly distinguished');
+    assert.ok((await page.locator('[data-template="hybrid"] .metrics').innerText()).includes(`全${count}件`));
     await page.screenshot({ path: path.join(screenshots, `lab002-desktop-${count}.png`), fullPage: true });
+    await page.setViewportSize({ width: 390, height: 844 });
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth), true, `${count}-story mobile page has no horizontal overflow`);
+    await page.screenshot({ path: path.join(screenshots, `lab002-mobile-${count}.png`), fullPage: true });
+    await page.setViewportSize({ width: 1440, height: 1000 });
   }
 
   const safeText = await page.locator('.post-copy').first().innerText();
   assert.ok(safeText.includes(comment));
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.screenshot({ path: path.join(screenshots, 'lab002-mobile-comparison.png'), fullPage: true });
+  await page.setViewportSize({ width: 1440, height: 1000 });
   await page.locator('#editorComment').fill('<img src=x onerror=alert(1)>');
   await page.waitForTimeout(300);
   assert.ok((await page.locator('.post-copy').first().innerText()).includes('<img src=x onerror=alert(1)>'));
@@ -81,7 +111,6 @@ async function runLab002({ context, origin, screenshots }) {
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth), true, 'desktop exhibit has no horizontal overflow');
   await page.setViewportSize({ width: 390, height: 844 });
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth), true, 'phone exhibit has no horizontal overflow');
-  await page.screenshot({ path: path.join(screenshots, 'lab002-mobile-comparison.png'), fullPage: true });
 
   const fallback = generated.find(item => item.fallbackCount > 0);
   assert.ok(fallback, 'missing illustration uses a fallback');
@@ -101,8 +130,8 @@ async function runLab002({ context, origin, screenshots }) {
     for (const template of Object.keys(LabMorningPromo.TEMPLATES)) {
       const canvas = document.createElement('canvas');
       const rendered = await LabMorningPromo.renderCard(canvas, template, edition, voice, '次号の架空コメント');
-      const post = LabMorningPromo.buildPostText(edition, voice, '次号の架空コメント');
-      outcomes.push({ template, ids: rendered.renderedArticleIds, titlePresent: post.headlineList[0] === edition.articles[0].title && post.text.includes('翌朝の見どころ') });
+      const post = LabMorningPromo.buildPostText(edition, voice, '次号の架空コメント', template);
+      outcomes.push({ template, ids: rendered.renderedArticleIds, titlePresent: post.headlineList[0] === edition.articles[0].title && (post.text.includes('翌朝の架空ニュース') || post.text.includes('翌朝の見どころ')) });
     }
     return outcomes;
   });

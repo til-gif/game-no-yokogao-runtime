@@ -19,9 +19,9 @@
       <div class="control-grid">
         <label>記事数<select id="articleCount"><option value="5">5記事</option><option value="7" selected>7記事</option><option value="10">10記事</option></select></label>
         <label>編集部の声<select id="editorVoice"><option value="observer">観察する編集部</option><option value="systems">仕組みを考える編集部</option><option value="neighbor">読者に寄り添う編集部</option></select></label>
-        <label class="comment-field">編集部のひとこと<textarea id="editorComment" maxlength="120" rows="2" placeholder="今朝の号を読んで感じたことを入力"></textarea><small>120文字まで。入力した言葉を投稿文へそのまま反映します。</small></label>
+        <label class="comment-field">編集部のひとこと<textarea id="editorComment" maxlength="48" rows="2" placeholder="今朝の号を読んで感じたことを入力"></textarea><small>48文字まで。投稿文の冒頭と、中間型カードの引用欄に反映します。</small></label>
       </div>
-      <p class="scenario-note" id="scenarioNote">5・7・10記事、画像なし、長い見出しを含む固定の架空記事で比較します。</p>
+      <p class="scenario-note" id="scenarioNote">中間型を採用候補として強調表示。投稿文は「ひとこと → 主役記事 → 全記事数 → 誘導」、画像は主役と4件の見どころを紹介し、全見出しは下段に残します。</p>
       <p class="generation-error" id="generationError" role="alert" hidden></p>
     </section>
     <section class="comparison" aria-labelledby="comparison-title">
