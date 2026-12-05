@@ -148,14 +148,14 @@ function letterHero(l,detail=false){
  return `<div class="letter-hero ${writerStyle(w)}"><div class="letter-hero-meta"><div class="desktag">${esc(l.kind)}<br>${esc(l.date)}${DATA.is_sample?' · デモ':''}</div>${writerBadge(l,detail)}</div><h2 class="letter-hero-heading"${detail?' id="sheetTitle"':''}>${esc(l.title)}</h2></div>`;
 }
 function authorSignature(x){
- const w=writerFor(x);const column=w?(isLetter(x)?writerColumnFor(w.id,x.id):relatedColumnForArticle(x)):null;
- return `<footer class="author-signature ${writerStyle(w)}" aria-label="この記事を書いた人">${w?`<span class="signature-avatar">${writerAvatar(w)}</span>`:''}<div><div class="signature-label">この記事を書いた人</div><strong>${esc(w?.name||'編集部')}</strong><span class="signature-role">${w?'AIライター · '+esc(w.beat):'編集部によるニュース整理'}</span>${w?`<p>${esc(w.personality)}</p>${column?`<button type="button" data-letter="${esc(column.id)}">${esc(w.name)}のコラムを読む →</button>`:""}`:''}</div></footer>`;
+ const w=writerFor(x);const column=w?(isLetter(x)?writerColumnFor(w.id,x.id):relatedColumnForArticle(x)):null;const columnWriter=writerFor(column);
+ return `<footer class="author-signature ${writerStyle(w)}" aria-label="この記事を書いた人">${w?`<span class="signature-avatar">${writerAvatar(w)}</span>`:''}<div><div class="signature-label">この記事を書いた人</div><strong>${esc(w?.name||'編集部')}</strong><span class="signature-role">${w?'AIライター · '+esc(w.beat):'編集部によるニュース整理'}</span>${w?`<p>${esc(w.personality)}</p>${column&&columnWriter?`<button type="button" data-letter="${esc(column.id)}">${esc(columnWriter.name)}のコラムを読む →</button>`:""}`:''}</div></footer>`;
 }
 function perspectivePanel(a){
  if(!a.editorial)return '';
- const w=writerFor(a);
+ const w=writerFor(a);const column=relatedColumnForArticle(a);const columnWriter=writerFor(column);
  if(!w)return `<section class="perspective-panel writer-desk" aria-label="編集部の視点"><div class="perspective-heading"><div><span class="perspective-label">編集部の視点</span><h3>${esc(a.editorial.angle)}</h3></div></div><div class="perspective-copy">${proseParagraphs(a.editorial.comment)}</div></section>`;
- return `<section class="perspective-panel writer-${esc(writerStyle(w))}" aria-label="${esc(w.name)}の視点"><div class="perspective-heading">${writerAvatar(w)}<div><span class="perspective-label">編集部の視点 · ${esc(w.name)}</span><h3>${esc(a.editorial.angle)}</h3></div></div><div class="perspective-copy">${proseParagraphs(a.editorial.comment)}</div>${relatedColumnForArticle(a)?`<button type="button" data-letter="${esc(relatedColumnForArticle(a).id)}">${esc(w.name)}のコラムを読む →</button>`:""}</section>`;
+ return `<section class="perspective-panel writer-${esc(writerStyle(w))}" aria-label="${esc(w.name)}の視点"><div class="perspective-heading">${writerAvatar(w)}<div><span class="perspective-label">編集部の視点 · ${esc(w.name)}</span><h3>${esc(a.editorial.angle)}</h3></div></div><div class="perspective-copy">${proseParagraphs(a.editorial.comment)}</div>${column&&columnWriter?`<button type="button" data-letter="${esc(column.id)}">${esc(columnWriter.name)}のコラムを読む →</button>`:""}</section>`;
 }
 function headerFeature(){
  const b=document.getElementById('headFeature');if(!b)return;
