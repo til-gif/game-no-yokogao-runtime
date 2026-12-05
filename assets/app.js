@@ -181,7 +181,7 @@ function homeRail(candidates){
  (related.length?related.map(l=>'<button type="button" class="rail-letter" data-letter="'+esc(l.id)+'">'+writerBadge(l,false,'small')+'<strong>'+esc(l.title)+'</strong><small>'+esc(l.kind)+'</small></button>').join(''):'<p>編集部たよりは準備中です。</p>')+
  '</section><section class="rail-panel"><h2>もうひとつのニュース</h2>'+
  (others.length?others.map(a=>'<button type="button" class="rail-article" data-detail="'+esc(a.id)+'"><small>'+esc(a.date)+' · '+esc(a.badge)+'</small><strong>'+esc(a.title)+'</strong></button>').join(''):'<p>新しい発見をお待ちください。</p>')+
- '</section><p class="rail-note">${writers.map(w=>w.name).filter(Boolean).join('・')||'編集部'}が気になった話題を、記事と寄り道から探せます。</p></aside>';
+ '</section><p class="rail-note">'+(writers.map(w=>w.name).filter(Boolean).join('・')||'編集部')+'が気になった話題を、記事と寄り道から探せます。</p></aside>';
 }
 
 function compareHomeRank(a,b,home){if(home==='daily'&&a.group!==b.group)return a.group==='daily'?-1:1;return a.rank-b.rank;}
