@@ -118,7 +118,9 @@ async function main() {
       return img.naturalWidth > 0;
     }), 'a visible portrait decodes successfully');
     assert.equal(await page.locator('.author-signature [data-letter="synthetic-related-column"]').count(), 1, 'explicit relation links from the signature');
+    assert.equal((await page.locator('.author-signature [data-letter="synthetic-related-column"]').innerText()).trim(), 'Synthetic Writer Cのコラムを読む →', 'signature names the linked column author across writers');
     assert.equal(await page.locator('.perspective-panel [data-letter="synthetic-related-column"]').count(), 1, 'explicit relation links from the perspective panel');
+    assert.equal((await page.locator('.perspective-panel [data-letter="synthetic-related-column"]').innerText()).trim(), 'Synthetic Writer Cのコラムを読む →', 'perspective link names the linked column author across writers');
     await page.getByRole('button', { name: '記事を閉じる' }).click();
 
     await page.locator('[data-detail="synthetic-runtime-lab-writer-c"]:visible').first().click();
