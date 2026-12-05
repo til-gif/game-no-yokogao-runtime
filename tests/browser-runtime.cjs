@@ -151,6 +151,9 @@ async function main() {
     assert.equal(await page.locator('.perspective-panel [data-letter]').count(), 0, 'writer-only match does not add an editorial link');
     assert.ok(await page.locator('.author-signature').isVisible(), 'mobile article detail and author signature render');
     await page.screenshot({ path: path.join(screenshots, 'mobile-detail.png'), fullPage: true });
+    await page.goBack();
+    await page.getByRole('dialog').waitFor({ state: 'detached' });
+    assert.equal(await page.evaluate(() => location.hash), '', 'browser back closes the article sheet');
 
     const logoPage = await context.newPage();
     await logoPage.goto(origin + '/index.html#configured-logo');
