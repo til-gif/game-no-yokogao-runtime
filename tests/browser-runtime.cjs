@@ -109,8 +109,6 @@ async function main() {
     assert.equal(await dialog.isVisible(), true, 'left desktop margin does not close the article');
     await page.mouse.click(1439, Math.max(100, sheetBox.y + sheetBox.height / 2));
     assert.equal(await dialog.isVisible(), true, 'right desktop margin does not close the article');
-    assert.equal(await page.locator('.author-signature [data-letter]').count(), 0, 'writer-only match does not recommend a column');
-    assert.equal(await page.locator('.perspective-panel [data-letter]').count(), 0, 'writer-only match does not add an editorial link');
     assert.ok(await page.locator('.article-hero img').count() || await page.locator('.visual img').count(), 'local synthetic image is shown');
     assert.ok((await page.locator('.author-signature').innerText()).includes('Synthetic Writer B'), 'configured writer signature is shown');
     const portrait = page.locator('.author-signature .writer-avatar');
@@ -148,6 +146,9 @@ async function main() {
     assert.equal(await page.locator('.logo').isVisible(), true, 'mobile text logo is visible without a configured logo');
     await page.screenshot({ path: path.join(screenshots, 'mobile-list.png'), fullPage: true });
     await page.locator('[data-detail="synthetic-runtime-lab-writer-a"]:visible').first().click();
+    await page.getByRole('dialog').waitFor();
+    assert.equal(await page.locator('.author-signature [data-letter]').count(), 0, 'writer-only match does not recommend a column');
+    assert.equal(await page.locator('.perspective-panel [data-letter]').count(), 0, 'writer-only match does not add an editorial link');
     assert.ok(await page.locator('.author-signature').isVisible(), 'mobile article detail and author signature render');
     await page.screenshot({ path: path.join(screenshots, 'mobile-detail.png'), fullPage: true });
 
