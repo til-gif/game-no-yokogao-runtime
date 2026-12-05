@@ -53,12 +53,18 @@ async function main() {
     const unexpectedRequests = [];
     await context.addInitScript(({ configBody, feedBody }) => {
       const siteConfig = JSON.parse(configBody);
+      const syntheticFeed = JSON.parse(feedBody);
+      syntheticFeed.editorial_letters = [
+        { id: 'synthetic-unrelated-column', writer_id: 'writer-a', related: [], title: '無関係な合成コラム', kind: 'column', date: '2030-01-02', blocks: [] },
+        { id: 'synthetic-related-column', writer_id: 'writer-c', related: ['synthetic-runtime-lab-writer-b'], title: '関連記事のある合成コラム', kind: 'column', date: '2030-01-02', blocks: [] }
+      ];
+      const testFeedBody = JSON.stringify(syntheticFeed);
       if (window.location.hash === '#configured-logo') {
         siteConfig.brand.logo = './assets/synthetic-artwork.svg';
       }
       const allowed = new Map([
         ['./data/site-config.json', JSON.stringify(siteConfig)],
-        ['./data/feed.json', feedBody]
+        ['./data/feed.json', testFeedBody]
       ]);
       window.fetch = async (input) => {
         const url = typeof input === 'string' ? input : input.url;
@@ -87,6 +93,7 @@ async function main() {
     assert.equal(await page.locator('.story').count(), 3, 'synthetic article list renders');
     assert.equal(await page.locator('.story h2').first().innerText(), '合成記事 A', 'fixture title is displayed');
     assert.ok(await page.locator('.logo').innerText().then(t => t.includes('Fixture Press')), 'brand comes from site config');
+    assert.equal((await page.locator('.rail-note').innerText()).trim(), 'Synthetic Writer A・Synthetic Writer B・Synthetic Writer Cが気になった話題を、記事と寄り道から探せます。', 'reader-facing writer names come from synthetic site configuration');
     await page.screenshot({ path: path.join(screenshots, 'desktop-list.png'), fullPage: true });
 
     const search = page.getByRole('searchbox', { name: 'ニュースの検索' }).first();
@@ -96,6 +103,12 @@ async function main() {
 
     await page.locator('[data-detail="synthetic-runtime-lab-writer-b"]:visible').first().click();
     await page.getByRole('dialog').waitFor();
+    const dialog = page.getByRole('dialog');
+    const sheetBox = await page.locator('.sheet').boundingBox();
+    await page.mouse.click(1, Math.max(100, sheetBox.y + sheetBox.height / 2));
+    assert.equal(await dialog.isVisible(), true, 'left desktop margin does not close the article');
+    await page.mouse.click(1439, Math.max(100, sheetBox.y + sheetBox.height / 2));
+    assert.equal(await dialog.isVisible(), true, 'right desktop margin does not close the article');
     assert.ok(await page.locator('.article-hero img').count() || await page.locator('.visual img').count(), 'local synthetic image is shown');
     assert.ok((await page.locator('.author-signature').innerText()).includes('Synthetic Writer B'), 'configured writer signature is shown');
     const portrait = page.locator('.author-signature .writer-avatar');
@@ -104,6 +117,10 @@ async function main() {
       await img.decode();
       return img.naturalWidth > 0;
     }), 'a visible portrait decodes successfully');
+    assert.equal(await page.locator('.author-signature [data-letter="synthetic-related-column"]').count(), 1, 'explicit relation links from the signature');
+    assert.equal((await page.locator('.author-signature [data-letter="synthetic-related-column"]').innerText()).trim(), 'Synthetic Writer Cのコラムを読む →', 'signature names the linked column author across writers');
+    assert.equal(await page.locator('.perspective-panel [data-letter="synthetic-related-column"]').count(), 1, 'explicit relation links from the perspective panel');
+    assert.equal((await page.locator('.perspective-panel [data-letter="synthetic-related-column"]').innerText()).trim(), 'Synthetic Writer Cのコラムを読む →', 'perspective link names the linked column author across writers');
     await page.getByRole('button', { name: '記事を閉じる' }).click();
 
     await page.locator('[data-detail="synthetic-runtime-lab-writer-c"]:visible').first().click();
@@ -131,8 +148,14 @@ async function main() {
     assert.equal(await page.locator('.logo').isVisible(), true, 'mobile text logo is visible without a configured logo');
     await page.screenshot({ path: path.join(screenshots, 'mobile-list.png'), fullPage: true });
     await page.locator('[data-detail="synthetic-runtime-lab-writer-a"]:visible').first().click();
+    await page.getByRole('dialog').waitFor();
+    assert.equal(await page.locator('.author-signature [data-letter]').count(), 0, 'writer-only match does not recommend a column');
+    assert.equal(await page.locator('.perspective-panel [data-letter]').count(), 0, 'writer-only match does not add an editorial link');
     assert.ok(await page.locator('.author-signature').isVisible(), 'mobile article detail and author signature render');
     await page.screenshot({ path: path.join(screenshots, 'mobile-detail.png'), fullPage: true });
+    await page.goBack();
+    await page.getByRole('dialog').waitFor({ state: 'detached' });
+    assert.equal(await page.evaluate(() => location.hash), '', 'browser back closes the article sheet');
 
     const logoPage = await context.newPage();
     await logoPage.goto(origin + '/index.html#configured-logo');
