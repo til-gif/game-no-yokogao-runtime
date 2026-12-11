@@ -322,6 +322,13 @@ body{background:radial-gradient(ellipse at 18% 0%,color-mix(in srgb,var(--purple
 .detail-callout p{margin:0;font-size:inherit;line-height:1.9;overflow-wrap:anywhere}
 @media(max-width:359px){.detail-callout{padding:15px}.detail-callout-title{font-size:15px}}
 
+.reader-size-control{position:sticky;top:58px;z-index:2;display:flex;align-items:center;justify-content:flex-end;gap:10px;padding:8px 18px;background:color-mix(in srgb,var(--bg) 96%,transparent);border-bottom:1px solid var(--line);backdrop-filter:blur(14px)}
+.reader-size-control>span{font-size:12px;font-weight:800;color:var(--dim);white-space:nowrap}
+.reader-size-options{display:flex;gap:4px;padding:3px;border:1px solid var(--line);border-radius:12px;background:var(--surface)}
+.reader-size-options button{min-width:42px;min-height:36px;padding:5px 8px;border:0;border-radius:8px;background:transparent;color:var(--dim);font-size:12px;font-weight:800}
+.reader-size-options button[aria-pressed="true"]{background:var(--pink);color:#fff;box-shadow:0 2px 6px var(--shadow)}
+@media(max-width:359px){.reader-size-control{padding-left:12px;padding-right:12px;gap:6px}.reader-size-options button{min-width:37px;padding-left:5px;padding-right:5px}}
+
 
 .article-sources{margin:22px 0;padding-top:12px;border-top:1px solid var(--line)}
 .article-sources h3{font-size:14px;color:var(--dim);font-weight:800;margin:2px 0 12px}
