@@ -1,5 +1,37 @@
 
 'use strict';
+function sameFeedData(a,b){
+ if(a===b)return true;
+ if(!a||!b||typeof a!=='object'||typeof b!=='object'||Array.isArray(a)!==Array.isArray(b))return false;
+ const keys=Object.keys(a);
+ return keys.length===Object.keys(b).length&&keys.every(key=>Object.hasOwn(b,key)&&sameFeedData(a[key],b[key]));
+}
+function withoutImage(article){
+ const {media,media_credit,media_source,media_rights,...rest}=article;
+ return {...rest,media:null};
+}
+const protectedImageFeeds=new WeakSet();
+async function selectImageFeed(fallback,signal){
+ if(document.querySelector('meta[name="yokogao-runtime-image-scope"]')?.content!=='v1'
+    ||getComputedStyle(document.documentElement).getPropertyValue('--image-scope-runtime').trim()!=='v1')return fallback;
+ try{
+  const response=await fetch('./data/feed-image-scope-v1.json',{cache:'no-store',signal});
+  if(!response.ok)return fallback;
+  const feed=await response.json();
+  if(!Array.isArray(feed.articles))return fallback;
+  const restricted=new Set(feed.articles.filter(a=>a?.media_rights?.display_scope!==undefined).map(a=>a.id));
+  if(!restricted.size)return fallback;
+  const safeFallback={...fallback,articles:fallback.articles.map(a=>restricted.has(a.id)?withoutImage(a):a)};
+  const articles=feed.articles.map(a=>{
+   if(a?.media_rights?.display_scope===undefined)return a;
+   return withoutImage(a);
+  });
+  if(!feed.articles.every(a=>a?.media_rights?.display_scope===undefined||a.media_rights.display_scope==='article_only')||
+     !sameFeedData(fallback,{...feed,articles}))return safeFallback;
+  protectedImageFeeds.add(feed);
+  return feed;
+ }catch{return fallback;}
+}
 async function loadFeed(){
  const controller=new AbortController();const timeout=setTimeout(()=>controller.abort(),12000);
  try{
@@ -13,10 +45,11 @@ async function loadFeed(){
   if(!configResponse.ok)throw new Error('site config HTTP '+configResponse.status);
   if(!response.ok)throw new Error('feed HTTP '+response.status);
   const config=await configResponse.json();
-  const data=await response.json();
+  const fallback=await response.json();
   if(config.schema_version!=='1.0'||typeof config.brand?.name!=='string'||!config.brand.name.trim()||!Array.isArray(config.writers)||!['mock','youtube'].includes(config.video?.mode)||typeof config.storage_namespace!=='string'||!/^[-a-z0-9]+$/.test(config.storage_namespace))throw new Error('site config format invalid');
-  if(data.schema_version!=='1.0'||!Array.isArray(data.articles)||!Array.isArray(data.editorial_letters))throw new Error('記事データの形式が不正です');
-  const notices=noticeResponse?await readCorrectionNotices(noticeResponse,noticeMode,data.articles):[];
+  if(fallback.schema_version!=='1.0'||!Array.isArray(fallback.articles)||!Array.isArray(fallback.editorial_letters))throw new Error('記事データの形式が不正です');
+  const notices=noticeResponse?await readCorrectionNotices(noticeResponse,noticeMode,fallback.articles):[];
+  const data=await selectImageFeed(fallback,controller.signal);
   if(new Set(data.articles.map(x=>x.id)).size!==data.articles.length)throw new Error('記事IDが重複しています');
   data.correction_notices=notices;
   launchSite(data,config);
@@ -84,6 +117,19 @@ function shortGuideHeading(a){
 function writerFilters(){return `<div class="writer-filters" aria-label="書き手で絞る">${[['all','全員'],...writers.map(w=>[w.id,w.name+' · '+w.beat])].map(([k,label])=>`<button class="writer-filter ${state.writer===k?'on':''}" data-writer="${esc(k)}" aria-pressed="${state.writer===k}">${esc(label)}</button>`).join('')}</div>`}
 function writerProfiles(){return `<div class="writer-profiles">${writers.map(w=>`<button class="writer-profile writer-${esc(writerStyle(w))}" data-writer="${esc(w.id)}"><span>${writerAvatar(w)} ${esc(w.name)} <small>${esc(w.beat)}</small></span><strong>${esc(w.short)}</strong><small>${esc(w.personality)}</small></button>`).join('')}</div>`}
 function savedControl(x,small=false){return `<button type="button" class="${small?'':'btn '}${state.saved.has(x.id)?'saved mark':''}" data-save="${esc(x.id)}" aria-pressed="${state.saved.has(x.id)}">${state.saved.has(x.id)?'♥ 保存済み':'♡ あとで見る'}</button>`}
+function safePictureUrl(value){
+ const result=safeUrl(value);
+ if(result==='#')return result;
+ const url=new URL(result);
+ return url.username||url.password||url.origin==='null'?'#':result;
+}
+function allowPicture(x,where){
+ if(typeof x?.media!=='string'||!x.media.trim()||safePictureUrl(x.media)==='#'||typeof x.media_credit!=='string'||!x.media_credit.trim()||typeof x.media_source!=='string'||!x.media_source.trim()||safePictureUrl(x.media_source)==='#')return false;
+ if(x.media_rights===undefined)return true; // legacy public row only; C intake must enforce provenance
+ if(!x.media_rights||typeof x.media_rights!=='object'||Array.isArray(x.media_rights)||x.media_rights.evidence!==x.media_source)return false;
+ const scope=x.media_rights.display_scope;
+ return scope===undefined||(scope==='article_only'&&where==='detail'&&protectedImageFeeds.has(DATA));
+}
 function mediaCredit(x){return x.media&&x.media_credit&&x.media_source?`<div class="media-credit">画像：<a href="${esc(safeUrl(x.media_source))}" target="_blank" rel="noopener noreferrer">${esc(x.media_credit)}（出典）↗</a></div>`:''}
 /* A missing/held screenshot uses a generic editorial backdrop, never fake gameplay. */
 function mediaFallback(x,placement='cover'){
@@ -115,11 +161,15 @@ function cover(x){
 document.addEventListener('error',event=>{
  const el=event.target;
  if(!(el instanceof HTMLImageElement))return;
+ if(el.closest('#imageLightbox')){
+  closeZoom();
+  return;
+ }
  const small=el.closest('.thumb');
  if(small){
   const a=articles.find(x=>x.id===small.dataset.articleId);
   small.insertAdjacentHTML('afterend',mediaFallback(a||{},'compact'));
-  small.remove();
+  small.closest('article')?.querySelector('.media-credit')?.remove();small.remove();
   return;
  }
  const hero=el.closest('.article-hero');
@@ -134,12 +184,13 @@ document.addEventListener('error',event=>{
   const another=el.getAttribute('data-fallback');
   if(another&&!el.dataset.tried){el.dataset.tried='1';el.src=another;return;}
   const a=articles.find(x=>x.id===visual.dataset.articleId);
-  visual.insertAdjacentHTML('afterend',a?cover({...a,media:null}):mediaFallback({},'cover'));
-  visual.remove();
+  const block=visual.closest('.photo-block');
+  (block||visual).insertAdjacentHTML('afterend',a?cover({...a,media:null}):mediaFallback({},'cover'));
+  (block||visual).remove();
  }
 },true);
-function featureCard(x,first){return `<article class="story ${first?'featured':''} ${!x.media?'image-free':''}">${cover(x)}${mediaCredit(x)}<div class="body"><div class="eyebrow"><span class="dot ${x.genre==='tech'?'tech':''}"></span>${esc(x.badge)} · ${esc(x.date)} ${state.read.has(x.id)?'<span class="readmark">既読</span>':''}</div><h2>${esc(x.title)}</h2><div class="summary">${proseParagraphs(x.short)}</div>${x.series_guide?'<div class="guide-tag">'+guideIcon('book')+'<span>はじめてのシリーズ案内あり</span></div>':''}${x.editorial?`<div class="card-perspective writer-${esc(writerStyle(writerFor(x)))}"><span class="card-perspective-label">✦ 編集部より</span>${writerBadge(x,true)}<div class="card-perspective-copy">${proseParagraphs(x.editorial.teaser)}</div></div>`:writerBadge(x,false)}<div class="pills"><span class="pill hot">${esc(x.badge)}</span><span class="pill">${esc(x.platform)}</span></div><div class="actions"><button class="btn primary" data-detail="${esc(x.id)}">記事を見る ↗</button>${savedControl(x)}</div></div></article>`}
-function listCard(x){return `<article class="compact">${thumb(x)}<div class="compactmain"><div class="eyebrow">${esc(x.badge)} · ${esc(x.date)} ${state.read.has(x.id)?'<span class="readmark">既読</span>':''}</div><h3>${esc(x.title)}</h3><div class="compact-byline">${writerBadge(x,false)}</div><div class="mini">${proseParagraphs(x.editorial?.teaser??x.short)}</div><div class="small-actions"><button data-detail="${esc(x.id)}">記事を開く</button>${savedControl(x,true)}</div></div></article>`}
+function featureCard(x,first){if(!allowPicture(x,"feature"))x={...x,media:null};return `<article class="story ${first?'featured':''} ${!x.media?'image-free':''}">${x.media?`<div class="photo-block">${cover(x)}${mediaCredit(x)}</div>`:cover(x)}<div class="body"><div class="eyebrow"><span class="dot ${x.genre==='tech'?'tech':''}"></span>${esc(x.badge)} · ${esc(x.date)} ${state.read.has(x.id)?'<span class="readmark">既読</span>':''}</div><h2>${esc(x.title)}</h2><div class="summary">${proseParagraphs(x.short)}</div>${x.series_guide?'<div class="guide-tag">'+guideIcon('book')+'<span>はじめてのシリーズ案内あり</span></div>':''}${x.editorial?`<div class="card-perspective writer-${esc(writerStyle(writerFor(x)))}"><span class="card-perspective-label">✦ 編集部より</span>${writerBadge(x,true)}<div class="card-perspective-copy">${proseParagraphs(x.editorial.teaser)}</div></div>`:writerBadge(x,false)}<div class="pills"><span class="pill hot">${esc(x.badge)}</span><span class="pill">${esc(x.platform)}</span></div><div class="actions"><button class="btn primary" data-detail="${esc(x.id)}">記事を見る ↗</button>${savedControl(x)}</div></div></article>`}
+function listCard(x){if(!allowPicture(x,"list"))x={...x,media:null};return `<article class="compact">${thumb(x)}<div class="compactmain"><div class="eyebrow">${esc(x.badge)} · ${esc(x.date)} ${state.read.has(x.id)?'<span class="readmark">既読</span>':''}</div><h3>${esc(x.title)}</h3><div class="compact-byline">${writerBadge(x,false)}</div>${mediaCredit(x)}<div class="mini">${proseParagraphs(x.editorial?.teaser??x.short)}</div><div class="small-actions"><button data-detail="${esc(x.id)}">記事を開く</button>${savedControl(x,true)}</div></div></article>`}
 
 function writerColumnFor(writerId,excludeId=null){return letters.find(l=>l.writer_id===writerId&&l.id!==excludeId)||null}
 function relatedColumnForArticle(article){return letters.find(l=>Array.isArray(l.related)&&l.related.includes(article?.id))||null}
@@ -207,16 +258,17 @@ function articleCorrectionNotices(a){
 
 /* Detail-only media: the list-card thumbnail never replaces the article image. */
 function articleHero(a){
- if(!a.media)return mediaFallback(a,'detail');
+ if(!allowPicture(a,"detail"))return mediaFallback(a,'detail');
  const src=safeUrl(a.media);if(src==='#')return mediaFallback(a,'detail');
+ if(!allowPicture(a,'zoom'))return `<figure class="article-hero" data-article-id="${esc(a.id)}"><img src="${esc(src)}" alt="${esc(a.title)}の関連画像" loading="lazy" referrerpolicy="no-referrer"><figcaption>${mediaCredit(a)}</figcaption></figure>`;
  return '<figure class="article-hero" data-article-id="'+esc(a.id)+'"><button class="article-hero-open" type="button" data-zoom="'+esc(a.id)+'" aria-label="'+esc(a.title)+'の画像を拡大する"><img src="'+esc(src)+'" alt="'+esc(a.title)+'の関連画像" loading="lazy" referrerpolicy="no-referrer" decoding="async"></button><figcaption>'+mediaCredit(a)+'</figcaption></figure>';
 }
 function openZoom(id){
- const a=item(id);if(!a||!a.media)return;
+ const a=item(id);if(!allowPicture(a,"zoom"))return;
  const src=safeUrl(a.media);if(src==='#')return;
  closeZoom(false);
  const overlay=document.createElement('div');overlay.className='image-lightbox';overlay.id='imageLightbox';
- overlay.innerHTML='<div class="lightbox-panel" role="dialog" aria-modal="true" aria-label="拡大画像"><button type="button" class="lightbox-close" data-zoom-close>✕ 画像を閉じる</button><img src="'+esc(src)+'" alt="'+esc(a.title)+'の関連画像" referrerpolicy="no-referrer"><p>'+esc(a.title)+'</p></div>';
+ overlay.innerHTML='<div class="lightbox-panel" role="dialog" aria-modal="true" aria-label="拡大画像"><button type="button" class="lightbox-close" data-zoom-close>✕ 画像を閉じる</button><img src="'+esc(src)+'" alt="'+esc(a.title)+'の関連画像" referrerpolicy="no-referrer"><p>'+esc(a.title)+'</p>'+mediaCredit(a)+'</div>';
  document.body.appendChild(overlay);
  overlay.querySelector('.lightbox-close').focus();
 }

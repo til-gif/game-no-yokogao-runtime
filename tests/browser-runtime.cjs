@@ -68,6 +68,7 @@ async function main() {
       ]);
       window.fetch = async (input) => {
         const url = typeof input === 'string' ? input : input.url;
+        if(url==='./data/feed-image-scope-v1.json')return new Response(null,{status:404});
         if (!allowed.has(url)) { window.__unexpectedRequests.push(url); throw new Error('Unexpected request: ' + url); }
         return new Response(allowed.get(url), { status: 200, headers: { 'content-type': 'application/json' } });
       };
