@@ -23,13 +23,13 @@ const fixtureFiles = new Map([
 // The shared HTML declares private site icons. The synthetic fixture has no icons.
 const emptyIcons = new Set(['/favicon.ico', '/assets/favicon.svg', '/assets/favicon-32.png']);
 
-function serveFixture(request, response) {
+function serveFixture(request, response, testIndex) {
   const contentType = fixtureFiles.get(request.url);
   if (request.method !== 'GET' || !contentType) {
     response.writeHead(request.method === 'GET' && emptyIcons.has(request.url) ? 204 : 404).end();
     return;
   }
-  const body = fs.readFileSync(path.join(root, request.url.slice(1)));
+  const body = request.url === '/index.html' ? testIndex : fs.readFileSync(path.join(root, request.url.slice(1)));
   response.writeHead(200, { 'content-type': contentType, 'content-length': body.length });
   response.end(body);
 }
@@ -38,7 +38,18 @@ async function main() {
   fs.mkdirSync(screenshots, { recursive: true });
   const config = fs.readFileSync(path.join(root, 'data/site-config.json'), 'utf8');
   const feed = fs.readFileSync(path.join(root, 'data/feed.json'), 'utf8');
-  const server = http.createServer(serveFixture);
+  const syntheticFeed = JSON.parse(feed);
+  syntheticFeed.editorial_letters = [
+    { id: 'synthetic-unrelated-column', writer_id: 'writer-a', related: [], title: '無関係な合成コラム', kind: 'column', date: '2030-01-02', blocks: [] },
+    { id: 'synthetic-related-column', writer_id: 'writer-c', related: ['synthetic-runtime-lab-writer-b'], title: '関連記事のある合成コラム', kind: 'column', date: '2030-01-02', blocks: [] }
+  ];
+  const testFeedBody = JSON.stringify(syntheticFeed);
+  const digest = data => require('node:crypto').createHash('sha256').update(data).digest('hex');
+  const template = fs.readFileSync(path.join(root,'index.html'),'utf8');
+  assert.ok(template.includes('data-feed="'+digest(feed)+'"'), 'packaged fixture feed is pinned');
+  // The extra test letters change the feed bytes; emulate the final HTML build.
+  const testIndex = Buffer.from(template.replace(digest(feed),digest(testFeedBody)));
+  const server = http.createServer((req,res)=>serveFixture(req,res,testIndex));
   let browser;
   try {
     server.listen(0, '127.0.0.1');
@@ -53,18 +64,12 @@ async function main() {
     const unexpectedRequests = [];
     await context.addInitScript(({ configBody, feedBody }) => {
       const siteConfig = JSON.parse(configBody);
-      const syntheticFeed = JSON.parse(feedBody);
-      syntheticFeed.editorial_letters = [
-        { id: 'synthetic-unrelated-column', writer_id: 'writer-a', related: [], title: '無関係な合成コラム', kind: 'column', date: '2030-01-02', blocks: [] },
-        { id: 'synthetic-related-column', writer_id: 'writer-c', related: ['synthetic-runtime-lab-writer-b'], title: '関連記事のある合成コラム', kind: 'column', date: '2030-01-02', blocks: [] }
-      ];
-      const testFeedBody = JSON.stringify(syntheticFeed);
       if (window.location.hash === '#configured-logo') {
         siteConfig.brand.logo = './assets/synthetic-artwork.svg';
       }
       const allowed = new Map([
         ['./data/site-config.json', JSON.stringify(siteConfig)],
-        ['./data/feed.json', testFeedBody]
+        ['./data/feed.json', feedBody]
       ]);
       window.fetch = async (input) => {
         const url = typeof input === 'string' ? input : input.url;
@@ -72,7 +77,7 @@ async function main() {
         return new Response(allowed.get(url), { status: 200, headers: { 'content-type': 'application/json' } });
       };
       window.__unexpectedRequests = [];
-    }, { configBody: config, feedBody: feed });
+    }, { configBody: config, feedBody: testFeedBody });
     await context.route('**/*', route => {
       const url = new URL(route.request().url());
       if (url.origin === origin && !url.search && (fixtureFiles.has(url.pathname) || emptyIcons.has(url.pathname))) {
@@ -85,6 +90,7 @@ async function main() {
       unexpectedRequests.push(socket.url());
       socket.close();
     });
+    await verifyImageGeneration(browser,origin,template,feed,config,digest);
     await page.goto(origin + '/index.html');
 
     await page.locator('.story').first().waitFor();
@@ -252,3 +258,99 @@ async function main() {
 }
 
 main().catch(error => { console.error(error); process.exitCode = 1; });
+
+// Exercise raw release boundaries over isolated responses, not direct calls to reader helpers.
+async function verifyImageGeneration(browser,origin,template,feed,config,digest) {
+  for (const width of [390,1365]) {
+    const context = await browser.newContext({ viewport: {width,height:844}, serviceWorkers:'block' });
+    for (const scenario of ['normal','restricted','withdrawn','staleScoped','staleCompatOnly','missing','invalid','noCSS','noJS','noHTML','broken']) {
+      const page = await context.newPage();
+      page.setDefaultTimeout(4000);
+      const canonical = JSON.parse(feed);
+      const article = canonical.articles[1];
+      article.media='./assets/test-portrait.svg';
+      article.media_rights={evidence:article.media_source,display_scope:'article_only'};
+      canonical.articles=[article];
+      canonical.editorial_letters=[];
+      if (scenario==='invalid') article.media_rights.display_scope='not-recognised';
+      const scoped=JSON.stringify(canonical);
+      const compat=structuredClone(canonical);
+      const item=compat.articles[0];
+      delete item.media_rights;
+      const ordinary=JSON.stringify(compat);
+      delete item.media_source;
+      delete item.media_credit;
+      item.media=null;
+      const withdrawn=JSON.stringify(compat);
+      compat.image_scope_sha256=digest(scoped);
+      const projected=JSON.stringify(compat);
+      const expectsPair=['restricted','staleScoped','missing','invalid','staleCompatOnly'].includes(scenario);
+      const current=expectsPair?projected:scenario==='withdrawn'?withdrawn:ordinary;
+      const html=template.replace(digest(feed),digest(current))
+        .replace('data-scoped="none"','data-scoped="'+(expectsPair?digest(scoped):'none')+'"')
+        .replace('content="v2"',scenario==='noHTML'?'content="v1"':'content="v2"');
+      const images=[],errors=[],unexpected=[];
+      let sidecars=0;
+      page.on('pageerror',e=>errors.push(e.message));
+      await page.route('**/*',route=>{
+        const url=new URL(route.request().url());
+        const path=url.pathname;
+        if(url.origin!==origin){unexpected.push(url.href);return route.abort();}
+        const send=body=>route.fulfill({body,contentType:'application/json'});
+        if(path==='/index.html')return route.fulfill({body:html,contentType:'text/html; charset=utf-8'});
+        if(path==='/data/site-config.json')return send(config);
+        if(path==='/data/feed.json')return send(scenario==='staleCompatOnly'?ordinary:current);
+        if(path==='/data/feed-image-scope-v1.json'){
+          sidecars++;
+          if(['missing','staleCompatOnly'].includes(scenario))return route.fulfill({status:404});
+          return send(scenario==='staleScoped'?scoped.replace('test-portrait','withdrawn'):scoped);
+        }
+        if(path==='/assets/app.js'&&scenario==='noJS')return route.fulfill({body:'window.oldReaderRan=true;',contentType:'application/javascript'});
+        if(path==='/assets/styles.css'&&scenario==='noCSS')return route.fulfill({body:'img {object-fit:cover}',contentType:'text/css'});
+        if(path==='/assets/test-portrait.svg'||path==='/assets/withdrawn.svg'){
+          images.push(path);
+          if(scenario==='broken')return route.fulfill({status:404});
+          return route.fulfill({body:'<svg xmlns="http://www.w3.org/2000/svg" width="320" height="800"><rect width="320" height="800" fill="orange" stroke="red" stroke-width="24"/></svg>',contentType:'image/svg+xml'});
+        }
+        if(fixtureFiles.has(path)||emptyIcons.has(path))return route.continue();
+        unexpected.push(path);return route.abort();
+      });
+      await page.goto(origin+'/index.html');
+      if(scenario==='noJS'){
+        assert.equal(await page.evaluate(()=>window.oldReaderRan),undefined);
+        assert.ok(await page.locator('#main a').isVisible());
+      }else{
+        const card=page.locator('article.story').first();
+        await card.waitFor({state:'attached'});
+        if(scenario==='normal'){
+          assert.equal(await card.locator('.media-credit a').count(),1);
+          assert.equal(await card.locator('img[src*="test-portrait"]').evaluate(i=>getComputedStyle(i).objectFit),'contain');
+        }
+        if(scenario==='restricted')assert.equal(images.length,0);
+        await card.locator('[data-detail]').first().evaluate(el=>el.click());
+        await page.locator('.sheet').waitFor({state:'attached'});
+        assert.equal(await page.locator('button[data-reader-size]').count(),4);
+        if(scenario==='normal'||scenario==='restricted'){
+          const picture=page.locator('.article-hero img');
+          await picture.scrollIntoViewIfNeeded();
+          await picture.evaluate(i=>i.decode());
+          assert.equal(await page.locator('.sheet .media-credit a').count(),1);
+          assert.equal(await page.locator('[data-zoom]').count(),scenario==='normal'?1:0);
+          assert.ok(images.length>0);
+        }else{
+          if(scenario==='broken')await page.waitForFunction(()=>!document.querySelector('.article-hero img'));
+          assert.equal(await page.locator('.sheet .media-credit a').count(),0);
+          assert.equal(await page.locator('.article-hero img').count(),0);
+        }
+      }
+      if(!['normal','restricted','broken'].includes(scenario))assert.deepEqual(images,[],scenario);
+      if(scenario==='withdrawn')assert.equal(sidecars,0);
+      if(scenario==='staleScoped')assert.equal(sidecars,1);
+      assert.deepEqual(errors,[],scenario);
+      assert.deepEqual(unexpected,[],scenario);
+      console.log('PASS',width,scenario,'image requests:',images.length,'sidecars:',sidecars);
+      await page.close();
+    }
+    await context.close();
+  }
+}
