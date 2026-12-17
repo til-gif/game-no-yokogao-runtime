@@ -53,7 +53,9 @@
       "details": "実在のニュース、人物、作品を示しません。",
       "sources": [],
       "quotes": [],
-      "explain": null
+      "explain": null,
+      "media_credit": "Fixture Press / Synthetic artwork",
+      "media_source": "./about.html"
     },
     {
       "id": "synthetic-runtime-lab-writer-c",
