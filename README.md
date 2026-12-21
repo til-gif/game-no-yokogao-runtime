@@ -1,6 +1,8 @@
 # Synthetic Reader static runtime fixture
 
-履歴なしの初期候補です。合成feedだけを表示する静的UIサンプルで、実ニュース・本番サイト・本番データではありません。
+合成feedだけを表示する公開ランタイムの開発候補です。実ニュース・本番サイト・本番データではありません。
+
+このランタイムの作業は、現行の `main` と下記の合成fixture・ブラウザー試験から始めます。
 
 ## Local use
 
@@ -18,7 +20,7 @@ screenshots at a specific path. The server closes with the test.
 
 This snapshot has no deployment workflow, CMS connection, credentials, article ledger, real contact address, project logo, portrait, or third-party media. The demo illustration and video are generated synthetic assets. It has no software license. Public visibility and an open-source license are separate decisions; this candidate does not grant reuse permission.
 
-Private review only. Do not publish or deploy this snapshot.
+This is a development fixture, not a production release. Do not deploy it.
 
 ## LAB-010-K.4｜読者面のみの修正候補（未統合）
 
