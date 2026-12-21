@@ -10,6 +10,7 @@ EXPECTED = {
     "assets/synthetic-avatar-a.svg", "assets/synthetic-avatar-b.svg", "assets/synthetic-avatar-c.svg",
     "data/feed.json", "data/site-config.json", "scripts/check_runtime_candidate.py",
     "tests/browser-runtime.cjs", ".github/workflows/runtime-fixture-ci.yml",
+    "scripts/cms_v05_japanese_paragraphs.py", "tests/test_cms_paragraphs.py",
 }
 
 def fail(message):

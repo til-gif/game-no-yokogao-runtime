@@ -18,6 +18,10 @@ jobs:
           node-version: 24
       - name: Check fixture, file allowlist, and SHA-256 inventory
         run: python3 scripts/check_runtime_candidate.py
+      - name: Verify synthetic Japanese paragraph formatting
+        run: |
+          python3 --version
+          python3 -B -m unittest discover -s tests -p 'test_cms_paragraphs.py' -v
       - name: Check JavaScript syntax
         run: node --check assets/app.js && node --check tests/browser-runtime.cjs
       - name: Install pinned browser test tooling in the runner temp directory
