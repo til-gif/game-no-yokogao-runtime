@@ -461,3 +461,6 @@ body{background:radial-gradient(ellipse at 18% 0%,color-mix(in srgb,var(--purple
 .photo-block:has(.play) .visual{margin-bottom:56px}
 .photo-block .visual .play{bottom:-50px}
 :root{--image-scope-runtime:v2}
+
+/* Let the past-flash heading span the home grid. */
+.flash-prior-heading{grid-column:1/-1;margin:24px 0 10px;color:var(--dim);font-size:14px}

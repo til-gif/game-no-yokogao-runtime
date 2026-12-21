@@ -94,6 +94,8 @@ async function main() {
     await page.goto(origin + '/index.html');
 
     await page.locator('.story').first().waitFor();
+    // Preserve the existing full-size card interaction checks in the morning view.
+    await page.locator('[data-hometab="daily"]').click();
     assert.equal(await page.locator('#brandPicture').isVisible(), false, 'logo image frame stays hidden without a configured logo');
     assert.equal(await page.locator('.logo').isVisible(), true, 'text logo is visible without a configured logo');
     assert.equal(await page.locator('.story').count(), 3, 'synthetic article list renders');
@@ -167,6 +169,7 @@ async function main() {
     assert.equal(await page.locator('.reader-content').getAttribute('data-reader-size'), 'xlarge', 'selected size persists after reload');
     await sizeGroup.getByRole('button', { name: '文字サイズ：標準' }).click();
     await page.getByRole('button', { name: '記事を閉じる' }).click();
+    await page.locator('[data-hometab="daily"]').click();
 
     await page.locator('[data-detail="synthetic-runtime-lab-writer-b"]:visible').first().click();
     await page.getByRole('dialog').waitFor();
@@ -252,6 +255,7 @@ async function main() {
     assert.deepEqual(await page.evaluate(() => window.__unexpectedRequests), [], 'main page data loader only requested fixture files');
     assert.deepEqual(await logoPage.evaluate(() => window.__unexpectedRequests), [], 'configured-logo page data loader only requested fixture files');
     console.log('PASS list/detail/search/save/signature/image/video/desktop+mobile; unexpected requests: 0');
+    await verifyFlashWindow(browser,origin,template,feed,config,digest);
   } finally {
     try { await browser?.close(); } finally { server.close(); }
   }
@@ -352,5 +356,174 @@ async function verifyImageGeneration(browser,origin,template,feed,config,digest)
       await page.close();
     }
     await context.close();
+  }
+}
+
+// Verify the live-shaped date window with entirely synthetic loopback responses.
+async function verifyFlashWindow(browser,origin,template,feed,config,digest) {
+  const base=JSON.parse(feed);
+  const story=(id,date,rank,extra={})=>({
+    ...base.articles[0], id, date, rank, group:'flash', title:'合成速報：'+id, ...extra
+  });
+  const normalImage=base.articles[1];
+  const restrictedAsset='/assets/synthetic-article-only.svg';
+  const restrictedCredit='合成本文用クレジット';
+  const rows=[
+    story('earlier','2030-01-02',1),
+    story('rank-three','2030-01-04',3),
+    story('restricted','2030-01-04',1,{
+      media:'.'+restrictedAsset, media_credit:restrictedCredit, media_source:'./about.html',
+      media_rights:{evidence:'./about.html',display_scope:'article_only'}
+    }),
+    story('archive-sixth','2030-01-01',0,{genre:'tech'}),
+    story('ordinary-photo','2030-01-04',1,{
+      media:normalImage.media, media_credit:normalImage.media_credit, media_source:normalImage.media_source
+    }),
+    story('newest','2030-01-06',9,{group:'both'}),
+    story('archive-seventh','2029-12-30',0)
+  ];
+  const order=['newest','restricted','ordinary-photo','rank-three','earlier','archive-sixth'];
+  const daily=Array.from({length:5},(_,i)=>story('morning-'+(5-i),'2030-01-06',5-i,{
+    group:'daily',title:'合成朝刊 '+(5-i)
+  }));
+  daily.push(story('morning-old','2030-01-04',0,{group:'daily',title:'古い合成朝刊'}));
+  const cases=[
+    {label:'0', rows:[], want:[]},
+    {label:'1', rows:rows.filter(a=>a.id==='newest'), want:['newest']},
+    {label:'5', rows:rows.filter(a=>order.slice(0,5).includes(a.id)), want:order.slice(0,5)},
+    {label:'6', rows:rows.filter(a=>order.includes(a.id)), want:order.slice(0,5)},
+    {label:'new-date', rows:[...rows,story('new-date','2030-01-07',99)], want:['new-date',...order.slice(0,4)]}
+  ];
+  for(const width of [1365,390]){
+    const context=await browser.newContext({viewport:{width,height:844},serviceWorkers:'block'});
+    try{
+      for(const sample of cases){
+        const page=await context.newPage();
+        page.setDefaultTimeout(5000);
+        const errors=[],unexpected=[],restrictedRequests=[];
+        page.on('pageerror',error=>errors.push(error.message));
+        await page.routeWebSocket(/.*/,socket=>{ unexpected.push(socket.url()); socket.close(); });
+        const canonical={...base,is_sample:false,updated_at:'SYNTHETIC FIXTURE ONLY',
+          articles:[...sample.rows,...daily]};
+        const compat=structuredClone(canonical);
+        const hasRestricted=compat.articles.some(a=>a.id==='restricted');
+        const scoped=hasRestricted?JSON.stringify(canonical):null;
+        if(hasRestricted){
+          const image=compat.articles.find(a=>a.id==='restricted');
+          delete image.media_rights;
+          delete image.media_credit;
+          delete image.media_source;
+          image.media=null;
+          compat.image_scope_sha256=digest(scoped);
+        }
+        const publicFeed=JSON.stringify(compat);
+        const html=template.replace(digest(feed),digest(publicFeed))
+          .replace('data-scoped="none"','data-scoped="'+(hasRestricted?digest(scoped):'none')+'"');
+        await page.route('**/*',route=>{
+          const req=route.request();
+          const url=new URL(req.url());
+          if(url.origin!==origin||url.search||req.method()!=='GET'){
+            unexpected.push(req.url());return route.abort();
+          }
+          const pathname=url.pathname;
+          if(pathname==='/index.html')return route.fulfill({body:html,contentType:'text/html; charset=utf-8'});
+          const json=body=>route.fulfill({body,contentType:'application/json'});
+          if(pathname==='/data/site-config.json')return json(config);
+          if(pathname==='/data/feed.json')return json(publicFeed);
+          if(pathname==='/data/feed-image-scope-v1.json'&&hasRestricted)return json(scoped);
+          if(pathname===restrictedAsset&&hasRestricted){
+            restrictedRequests.push(pathname);
+            return route.fulfill({path:path.join(root,normalImage.media),contentType:'image/svg+xml'});
+          }
+          if(fixtureFiles.has(pathname)||emptyIcons.has(pathname))return route.continue();
+          unexpected.push(req.url());return route.abort();
+        });
+        await page.goto(origin+'/index.html');
+        const grid=page.locator('.gridfeed');
+        await grid.waitFor();
+        const ids=loc=>loc.locator('[data-detail]').evaluateAll(els=>els.map(el=>el.dataset.detail));
+        const noRestrictedImage=async()=>{
+          assert.doesNotMatch(await page.locator('#main').innerHTML(),/synthetic-article-only\.svg|合成本文用クレジット/);
+          assert.deepEqual(restrictedRequests,[]);
+        };
+        assert.deepEqual(await ids(grid),sample.want,'date first, then rank and stable feed order: '+sample.label);
+        assert.equal(await grid.locator(':scope > .story.featured').count(),sample.want.length?1:0);
+        assert.equal(await grid.locator(':scope > .compact').count(),Math.max(0,sample.want.length-1));
+        assert.equal(await grid.locator('.empty').count(),sample.want.length?0:1);
+        const prior=grid.locator('.flash-prior-heading');
+        if(sample.want.length>1){
+          assert.equal(await prior.innerText(),'前の速報 · '+(sample.want.length-1)+'件');
+          assert.equal(await prior.evaluate(el=>getComputedStyle(el).gridColumn),'1 / -1');
+        }else assert.equal(await prior.count(),0);
+
+        if(sample.label==='6'){
+          assert.equal(await page.locator('#main [data-detail="archive-sixth"]').count(),0);
+          const ordinary=grid.locator('.compact').filter({has:page.locator('[data-detail="ordinary-photo"]')});
+          const ordinaryImg=ordinary.locator('.thumb img');
+          await ordinaryImg.scrollIntoViewIfNeeded();
+          assert.ok(await ordinaryImg.evaluate(async img=>{await img.decode();return img.naturalWidth>0;}));
+          const credit=ordinary.locator('.media-credit a');
+          assert.ok((await credit.innerText()).includes(normalImage.media_credit));
+          assert.equal(await credit.getAttribute('href'),origin+'/about.html');
+          await noRestrictedImage();
+          assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=document.documentElement.clientWidth),true);
+          await page.evaluate(()=>window.scrollTo({top:0,behavior:'instant'}));
+          await page.screenshot({path:path.join(screenshots,'flash-window-'+width+'.png'),fullPage:true});
+
+          const search=page.getByRole('searchbox',{name:'ニュースの検索'});
+          await search.fill('archive-sixth');
+          assert.deepEqual(await ids(grid),['archive-sixth'],'search applies before the cap');
+          await search.fill('restricted');
+          assert.deepEqual(await ids(grid),['restricted'],'restricted story can itself become the featured result');
+          await noRestrictedImage();
+          await search.fill('');
+          await page.locator('[data-filter="tech"]').click();
+          assert.deepEqual(await ids(grid),['archive-sixth'],'genre filter applies before the cap');
+          await page.locator('[data-nav="archive"]:visible').click();
+          await noRestrictedImage();
+          await page.locator('[data-day="2030-01-01"]').click();
+          const archive=page.locator('[data-search-results]');
+          assert.deepEqual(await ids(archive),['archive-sixth']);
+          await archive.locator('[data-detail="archive-sixth"]').click();
+          assert.equal(await page.locator('#sheetTitle').innerText(),'合成速報：archive-sixth');
+          await page.getByRole('button',{name:'記事を閉じる'}).click();
+
+          await page.locator('[data-nav="home"]:visible').click();
+          await grid.locator('[data-save="restricted"]').click();
+          await page.locator('[data-nav="saved"]:visible').click();
+          assert.deepEqual(await ids(page.locator('[data-search-results]')),['restricted']);
+          await noRestrictedImage();
+          await page.locator('[data-nav="home"]:visible').click();
+          await page.locator('[data-hometab="daily"]').click();
+          assert.deepEqual(await ids(grid),['morning-1','morning-2','morning-3','morning-4','morning-5','newest'],
+            'morning stays on its latest date, daily before shared, and is not capped at five');
+          await search.fill('合成朝刊 4');
+          assert.deepEqual(await ids(grid),['morning-4']);
+          await search.fill('古い合成朝刊');
+          assert.deepEqual(await ids(grid),[],'morning search does not pull in older editions');
+          await noRestrictedImage();
+
+          await page.locator('[data-hometab="flash"]').click();
+          await grid.locator('[data-detail="restricted"]').click();
+          const picture=page.locator('.sheet .article-hero img');
+          await picture.scrollIntoViewIfNeeded();
+          assert.ok(await picture.evaluate(async img=>{await img.decode();return img.naturalWidth>0;}));
+          assert.ok((await page.locator('.sheet figcaption').innerText()).includes(restrictedCredit));
+          assert.equal(await page.locator('.sheet [data-zoom]').count(),0);
+          assert.ok(restrictedRequests.length>0);
+          await page.screenshot({path:path.join(screenshots,'flash-article-only-'+width+'.png')});
+        }else if(sample.label==='new-date'){
+          assert.equal(await page.locator('#main [data-detail="archive-seventh"]').count(),0);
+          await page.locator('[data-nav="archive"]:visible').click();
+          await page.locator('[data-day="2029-12-30"]').click();
+          assert.deepEqual(await ids(page.locator('[data-search-results]')),['archive-seventh']);
+        }
+
+        assert.deepEqual(errors,[]);
+        assert.deepEqual(unexpected,[]);
+        console.log('PASS flash',width,sample.label,sample.want.length,'cards; unexpected requests:',unexpected.length);
+        await page.close();
+      }
+    }finally{await context.close();}
   }
 }

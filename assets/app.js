@@ -265,8 +265,19 @@ function homeRail(candidates){
 }
 
 function compareHomeRank(a,b,home){if(home==='daily'&&a.group!==b.group)return a.group==='daily'?-1:1;return a.rank-b.rank;}
-function homeContent(){const candidates=articles.filter(x=>state.home==='flash'?(x.group==='flash'||x.group==='both'):(x.group==='daily'||x.group==='both'));const newest=DATA.is_sample?'':candidates.reduce((d,a)=>a.date>d?a.date:d,'');let found=candidates.filter(x=>(!newest||x.date===newest)&&byFilter(x)&&matching(x));found.sort((a,b)=>compareHomeRank(a,b,state.home));let cards=found.map((x,i)=>featureCard(x,i===0&&!state.query&&state.filter==='all'));
+function homeContent(){
+const isFlash=state.home==='flash';
+const candidates=articles.filter(a=>a.group===state.home||a.group==='both');
+const newest=DATA.is_sample?'':candidates.reduce((d,a)=>a.date>d?a.date:d,'');
+const shown=candidates.filter(a=>(isFlash||!newest||a.date===newest)&&byFilter(a)&&matching(a));
+shown.sort((a,b)=>(isFlash?b.date.localeCompare(a.date):0)||compareHomeRank(a,b,state.home));
+const cards=isFlash?shown.slice(0,1).map(a=>featureCard(a,true)):
+  shown.map((a,i)=>featureCard(a,i===0&&!state.query&&state.filter==='all'));
 if(cards.length>0&&letters.length>0&&letters[0].date===articles.reduce((d,a)=>a.date>d?a.date:d,'')&&!state.query&&state.filter==='all'){cards.splice(1,0,`<div class="editorial-invite"><div><span>✦ 編集部たより</span><strong>${esc(letters[0].title)}</strong><small>ニュースの先を読む · 約1分</small></div><button data-nav="letters">読む →</button></div>`)}
+if(isFlash&&shown.length>1){
+  const previous=shown.slice(1,5);
+  cards.push('<h2 class="flash-prior-heading">前の速報 · '+previous.length+'件</h2>',...previous.map(listCard));
+}
 return `<div class="top-meta"><div class="kicker">${state.home==='flash'?'BREAKING / 号外':'DAILY / 朝刊'}</div><span class="dateline">${esc(DATA.is_sample?(DATA.edition_date||'').replaceAll('-','.'):(newest||'更新待ち'))} ${DATA.is_sample?'· デモ':''}</span></div>${searchUI()}${filters()}<div class="home-layout" data-search-results><section class="gridfeed">${cards.length?cards.join(''):'<div class="empty">条件に合うニュースがありません。検索・絞り込みを変えてみてください。</div>'}</section>${homeRail(candidates)}</div>${sampleNote()}`}
 function archiveContent(){const days=[...new Set(articles.map(a=>a.date))].sort((a,b)=>b.localeCompare(a));const dayButtons=[['all','すべての期間'],...days.map(x=>[x,x.slice(5)])];const found=articles.filter(x=>(state.day==='all'||x.date===state.day)&&byFilter(x)&&matching(x)).sort((a,b)=>b.date.localeCompare(a.date)||a.rank-b.rank);const groups=[...new Set(found.map(x=>x.date))].map(day=>`<section class="date-group"><div class="date-group-header"><strong>${esc(day.replaceAll('.',' / '))}</strong><span>${found.filter(x=>x.date===day).length}件</span></div>${found.filter(x=>x.date===day).map(listCard).join('')}</section>`).join('');return `<div class="top-meta"><span class="kicker">ARCHIVE / 過去の記事</span><span class="dateline">${articles.length}件 ${DATA.is_sample?"· デモ":""}</span></div><h1 class="page-title">アーカイブ</h1><p class="page-copy">過去に拾った記事を日付とジャンルから探す場所。</p>${searchUI()}<div class="chips">${dayButtons.map(([day,label])=>`<button class="chip ${state.day===day?'on':''}" data-day="${esc(day)}">${esc(label)}</button>`).join('')}</div>${filters()}<div data-search-results>${groups||'<div class="empty">記事がありません。</div>'}</div>${sampleNote()}`}
 function savedContent(){const found=articles.filter(a=>state.saved.has(a.id)&&matching(a)&&byFilter(a));const savedLetters=letters.filter(l=>state.saved.has(l.id));return `<div class="top-meta"><span class="kicker">BOOKMARKS / あとで見る</span><span class="dateline">${found.length+savedLetters.length}件</span></div><h1 class="page-title">保存したもの</h1><p class="page-copy">気になったニュースも「編集部たより」もここに残せます。</p>${searchUI()}${filters()}<div data-search-results>${found.length?found.map(listCard).join(''):'<div class="empty">保存したニュースはまだありません。<br>ホームの記事で「♡ あとで見る」を押してみてください。</div>'}${savedLetters.length?`<div class="top-meta"><span class="kicker">✦ 保存した編集部たより</span></div><div class="letter-list">${savedLetters.map(l=>letterCard(l)).join('')}</div>`:''}</div>${sampleNote()}`}
