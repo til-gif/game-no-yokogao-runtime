@@ -461,3 +461,8 @@ body{background:radial-gradient(ellipse at 18% 0%,color-mix(in srgb,var(--purple
 .photo-block:has(.play) .visual{margin-bottom:56px}
 .photo-block .visual .play{bottom:-50px}
 :root{--image-scope-runtime:v2}
+
+/* Lab 018 B.1: inline synthetic diagram, apart from article-hero. */
+.body-diagram{margin:1.15em 0;padding:.7em;background:var(--surface2);border:1px solid var(--line);border-radius:10px;min-width:0}
+.body-diagram img{display:block;width:100%;height:auto;max-height:320px;object-fit:contain;border-radius:6px}
+.body-diagram figcaption{margin-top:.45em;font-size:.9rem;line-height:1.6;overflow-wrap:anywhere}
