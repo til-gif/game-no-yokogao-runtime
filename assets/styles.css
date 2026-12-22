@@ -333,6 +333,7 @@ body{background:radial-gradient(ellipse at 18% 0%,color-mix(in srgb,var(--purple
 .article-sources{margin:22px 0;padding-top:12px;border-top:1px solid var(--line)}
 .article-sources h3{font-size:14px;color:var(--dim);font-weight:800;margin:2px 0 12px}
 .article-sources .src{display:block;margin:8px 0}
+.article-sources.column-sources .src{overflow-wrap:anywhere}
 
 
 .unlicensed-media{min-height:38px;display:flex;align-items:center;justify-content:flex-start;padding:10px 15px;background:var(--surface2);border-bottom:1px solid var(--line);font-size:10px;font-weight:700;color:var(--muted)}

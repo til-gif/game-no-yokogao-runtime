@@ -57,7 +57,8 @@ async function main() {
     const origin = 'http://127.0.0.1:' + server.address().port;
     browser = await chromium.launch({
       headless: true,
-      executablePath: process.env.CHROMIUM_EXECUTABLE || undefined
+      executablePath: process.env.CHROMIUM_EXECUTABLE || undefined,
+      args: ['--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1']
     });
     const context = await browser.newContext({ viewport: { width: 1440, height: 1000 }, serviceWorkers: 'block' });
     const page = await context.newPage();
@@ -90,6 +91,7 @@ async function main() {
       unexpectedRequests.push(socket.url());
       socket.close();
     });
+    await verifyColumnSources(browser,origin,template,feed,config,digest);
     await verifyImageGeneration(browser,origin,template,feed,config,digest);
     await verifyReadingAids(browser,origin,template,feed,config,digest);
     await page.goto(origin + '/index.html');
@@ -256,6 +258,163 @@ async function main() {
   } finally {
     try { await browser?.close(); } finally { server.close(); }
   }
+}
+
+async function verifyColumnSources(browser,origin,template,feed,config,digest) {
+  const id='synthetic-column-sources';
+  const longLabel='SyntheticSourceTitleWithoutAWordBreak'.repeat(4).slice(0,100);
+  const first={label:'資料B「星と円」 & "比較メモ"',url:'https://SOURCES.example.invalid:443/b?order=a%2Fb&view=full#section-2'};
+  const kept=[first,{label:longLabel,url:'https://sources.example.invalid/a?q=1&mode=2#notes'},first];
+  const unicode={label:'🎮'.repeat(2)+'索'.repeat(98),url:'https://sources.example.invalid/unicode'};
+  const test=JSON.parse(feed);
+  const articleA=test.articles[0], articleB=test.articles[1];
+  const legacy={label:'従来の単一出典',url:'https://sources.example.invalid/legacy?q=1'};
+  Object.assign(articleA,{sourceName:legacy.label,source:legacy.url});
+  articleB.sources=[
+    {label:'従来の複数出典 B',url:'https://sources.example.invalid/news-b'},
+    {label:'従来の複数出典 A',url:'https://sources.example.invalid/news-a'}
+  ];
+  const column=(id,title,extra={})=>({
+    id,title,kind:'コラム',date:'2030-01-02',writer_id:'writer-a',
+    lead:'調べた順に、原典の読みどころをたどります。',
+    blocks:[{title:'星と円の見分け方',text:'星に注目してから、円との位置関係を見直します。'}],
+    related:[articleB.id],...extra
+  });
+  test.editorial_letters=[
+    column(id,'星を見つけてから、円へ',{
+      sources:[{label:'非HTTPS',url:'http://sources.example.invalid/ineligible'},kept[0],
+        {label:'相対の参照',url:'./about.html'},kept[1],null,kept[2],unicode,
+        {...first,unexpected:true}]}),
+    column('synthetic-column-no-sources','出典欄なしの既刊コラム'),
+    column('synthetic-column-empty-sources','空の出典欄',{
+      sources:[],sourceName:legacy.label,source:legacy.url}),
+    column('synthetic-column-invalid-sources','不適格な出典',{
+      sources:[
+        {label:'別方式',url:'data:text/plain,synthetic'},
+        {label:'相対authority',url:'//sources.example.invalid/ineligible'},
+        {label:'資格情報あり',url:'https://user@sources.example.invalid/ineligible'},
+        {label:'空の資格情報',url:'https://@sources.example.invalid/ineligible'},
+        {label:'authorityなし',url:'https:///sources.example.invalid/ineligible'},
+        {label:'無効な番号',url:'https://sources.example.invalid:0/ineligible'},
+        {label:'制御文字',url:'https://sources.example.invalid/a\nb'},
+        {label:'   ',url:'https://sources.example.invalid/ineligible'}
+      ],sourceName:legacy.label,source:legacy.url}),
+    column('synthetic-column-invalid-whitespace','空白だけの出典',{
+      sources:[
+        {label:'\u0085',url:'https://sources.example.invalid/ineligible'},
+        {label:'空白入りURL',url:'https://sources.example.invalid/a\u0085b'}
+      ]})
+  ];
+  const data=JSON.stringify(test);
+  const expected=[...kept,unicode].map(({label,url})=>({
+    text:'↗ '+label+' を開く',href:url,target:'_blank',rel:'noopener noreferrer'
+  }));
+  const readLinks=locator=>locator.evaluateAll(links=>links.map(a=>({
+    text:a.textContent,href:a.getAttribute('href'),target:a.target,rel:a.rel
+  })));
+  const expectedNews=(rows)=>rows.map(({label,url})=>({
+    text:'↗ '+label+' を開く',href:new URL(url).href,target:'_blank',rel:'noopener noreferrer'
+  }));
+  const observations=[];
+  for(const width of [1365,390,320]){
+    const context=await browser.newContext({viewport:{width,height:width===1365?950:844},serviceWorkers:'block'});
+    const errors=[], unexpected=[], syntheticNavigations=[];
+    const target=new URL(first.url);
+    let permitSyntheticNavigation=false;
+    context.on('page',page=>page.on('pageerror',error=>errors.push(String(error))));
+    await context.route('**/*',route=>{
+      const request=route.request(),url=new URL(request.url());
+      if(url.origin===origin&&!url.search){
+        if(url.pathname==='/index.html')return route.fulfill({contentType:'text/html; charset=utf-8',body:template.replace(digest(feed),digest(data))});
+        if(url.pathname==='/data/feed.json'||url.pathname==='/data/site-config.json')
+          return route.fulfill({contentType:'application/json; charset=utf-8',body:url.pathname.endsWith('feed.json')?data:config});
+        if(fixtureFiles.has(url.pathname)||emptyIcons.has(url.pathname))return route.continue();
+      }
+      if(permitSyntheticNavigation&&request.isNavigationRequest()&&url.origin===target.origin&&url.pathname===target.pathname&&url.search===target.search){
+        syntheticNavigations.push(url.origin+url.pathname+url.search);
+        return route.fulfill({contentType:'text/html; charset=utf-8',body:'<!doctype html><h1>合成の原典 B</h1>'});
+      }
+      unexpected.push(request.url());
+      return route.abort();
+    });
+    await context.routeWebSocket(/.*/,socket=>{unexpected.push(socket.url());socket.close();});
+    try {
+      const page=await context.newPage();
+      const dialog=page.getByRole('dialog');
+      const detail=dialog.locator('.reader-content');
+      const sources=dialog.getByRole('region',{name:'出典・公式リンク'});
+      const links=sources.getByRole('link');
+      const close=()=>dialog.getByRole('button',{name:'記事を閉じる'}).click();
+      const checkColumn=async mode=>{
+        await dialog.waitFor();
+        assert.deepEqual(await readLinks(links),expected,'LAB-017 E.6 column sources: exact values, order, duplicates, only eligible ('+mode+' '+width+')');
+        assert.equal(await sources.getByRole('heading',{name:'出典・公式リンク'}).count(),1);
+        assert.equal(await sources.locator('[data-detail]').count(),0,'references are not related-news buttons');
+        assert.deepEqual(await dialog.locator('.related [data-detail]').allTextContents(),[articleB.title+' ↗']);
+        assert.equal(await dialog.locator('.related a').count(),0,'related news is not a source link');
+        assert.equal(await dialog.locator('.letter-intro p').textContent(),test.editorial_letters[0].lead);
+        assert.equal(await dialog.locator('.letter-block p').textContent(),test.editorial_letters[0].blocks[0].text);
+        assert.match(await dialog.locator('.author-signature').innerText(),/Synthetic Writer A/);
+        assert.equal(await dialog.locator('[data-share="letter:'+id+'"]').count(),1);
+      };
+      await page.goto(origin+'/index.html');
+      await page.locator('[data-nav="letters"]:visible').first().click();
+      await page.locator('[data-letter="'+id+'"]:visible').first().click();
+      await checkColumn('list');
+      assert.equal(new URL(page.url()).hash,'#letter/'+id);
+      const measure=()=>links.nth(1).evaluate(a=>{
+        const range=document.createRange();
+        range.selectNodeContents(a);
+        return {lines:new Set([...range.getClientRects()].map(r=>r.top)).size,scrollWidth:a.scrollWidth,clientWidth:a.clientWidth};
+      });
+      let extraLarge=null;
+      const standard=await measure();
+      if(width!==1365){
+        assert.ok(standard.lines>1&&standard.scrollWidth<=standard.clientWidth+1,'100-letter source label wraps at standard width '+width);
+        await page.getByRole('button',{name:'文字サイズ：特大'}).click();
+        extraLarge=await measure();
+        assert.ok(extraLarge.lines>1&&extraLarge.scrollWidth<=extraLarge.clientWidth+1,'100-letter source label wraps at extra large width '+width);
+        assert.ok(await detail.evaluate(el=>el.scrollWidth<=el.clientWidth+1),'no horizontal overflow at '+width);
+        await page.getByRole('button',{name:'文字サイズ：標準'}).click();
+      }
+      if(width===390)await sources.evaluate(el=>el.scrollIntoView({block:'center',behavior:'instant'}));
+      if(width===1365||width===390)
+        await page.screenshot({path:path.join(screenshots,'LAB017E6-'+width+'-column-sources.png')});
+      assert.deepEqual(syntheticNavigations,[],'opening an article never fetches source URLs');
+      if(width===1365){
+        permitSyntheticNavigation=true;
+        const [sourcePage]=await Promise.all([page.waitForEvent('popup'),links.first().click()]);
+        await sourcePage.getByRole('heading',{name:'合成の原典 B'}).waitFor();
+        assert.equal(new URL(sourcePage.url()).hash,target.hash);
+        assert.deepEqual(syntheticNavigations,[target.origin+target.pathname+target.search]);
+        await sourcePage.close();
+        permitSyntheticNavigation=false;
+      }
+      await page.reload(); // Boot the reader from the direct #letter route.
+      await checkColumn('direct');
+      for(const [suffix,title] of [['no-sources','出典欄なしの既刊コラム'],['empty-sources','空の出典欄'],['invalid-sources','不適格な出典'],['invalid-whitespace','空白だけの出典']]){
+        await page.goto(origin+'/index.html#letter/synthetic-column-'+suffix);
+        await dialog.getByRole('heading',{name:title}).waitFor();
+        assert.equal(await sources.count(),0,suffix+' has no phantom heading');
+        assert.equal(await dialog.locator('a.src').count(),0,suffix+' has no unsafe/dummy/fallback links');
+        assert.equal(await dialog.locator('.related [data-detail="'+articleB.id+'"]').count(),1,suffix+' retains related news');
+      }
+      await page.goto(origin+'/index.html#article/'+articleA.id);
+      await dialog.getByRole('heading',{name:articleA.title}).waitFor();
+      assert.equal(await sources.count(),0,'legacy news retains its single link');
+      assert.deepEqual(await readLinks(dialog.locator('a.src')),expectedNews([legacy]));
+      await close();
+      await page.goto(origin+'/index.html#article/'+articleB.id);
+      await dialog.getByRole('heading',{name:articleB.title}).waitFor();
+      assert.deepEqual(await readLinks(sources.getByRole('link')),expectedNews(articleB.sources),'rich news keeps exact existing output');
+      assert.deepEqual(errors,[],'browser errors');
+      assert.deepEqual(unexpected,[],'unexpected requests');
+      observations.push({width,standard,extraLarge,normal:true,direct:true,retainedSources:expected.length,
+        linkOpen:width===1365?'intercepted-synthetic':'not-exercised',unexpected:unexpected.length});
+    } finally { await context.close(); }
+  }
+  fs.writeFileSync(path.join(screenshots,'LAB017E6-sources-observed.json'),JSON.stringify(observations,null,2)+'\n');
+  console.log('PASS LAB-017 E.6: list and direct routes, ordered/duplicate sources, news/old column compatibility, 3 widths, unexpected requests: 0');
 }
 
 async function verifyReadingAids(browser,origin,template,feed,config,digest) {
