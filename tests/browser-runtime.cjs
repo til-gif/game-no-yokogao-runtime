@@ -91,6 +91,7 @@ async function main() {
       socket.close();
     });
     await verifyImageGeneration(browser,origin,template,feed,config,digest);
+    await verifyReadingAids(browser,origin,template,feed,config,digest);
     await page.goto(origin + '/index.html');
 
     await page.locator('.story').first().waitFor();
@@ -255,6 +256,104 @@ async function main() {
   } finally {
     try { await browser?.close(); } finally { server.close(); }
   }
+}
+
+async function verifyReadingAids(browser,origin,template,feed,config,digest) {
+  const first='左の黄色い星を目印に、視線を右の淡い円へ移します。';
+  const second='下の山形は背景です。これは架空の画面で、実ゲームの画面や実測ではありません。';
+  const unchanged='既存の ** 記号はそのまま残します。';
+  const prose=[first,second,unchanged].join('\n\n');
+  const cases=['none','strong','figure','both','stale','unlisted','bad-strong','failed','no-registry'];
+  const results=[]; let liveDiagramRequests=0;
+  for (const width of [1320,390,320]) {
+    const context=await browser.newContext({viewport:{width,height:880}, serviceWorkers:'block'});
+    try {
+      for (const kind of ['news','letter']) for (const mode of (width===1320?cases:cases.slice(0,4))) {
+        const test=JSON.parse(feed);
+        for(const item of test.articles){item.media=null; delete item.media_credit; delete item.media_source; delete item.media_rights;}
+        const n=test.articles[0], id=kind==='news'?n.id:'synthetic-b1-column', field=kind==='news'?'details':'block:0';
+        if(kind==='letter')test.editorial_letters=[{id,writer_id:'writer-a', related:[],title:'星を目印に、円を見つける',kind:'column',date:'2030-01-02',lead:'',blocks:[{title:'架空の画面を読む',text:prose}]}];
+        else Object.assign(n,{details:prose,title:'星を目印に、円を見つける',media:'./assets/synthetic-avatar-a.svg',media_credit:'Fixture Press',media_source:'./about.html'});
+        const item=kind==='news'?n:test.editorial_letters[0];
+        const anchor={field,index:0,paragraph:first};
+        const revision=JSON.stringify(kind==='news'?[[field,[first,second,unchanged]]]:[['lead',[]],[field,[first,second,unchanged]]]);
+        const strong={...anchor,runs:[{kind:'strong',text:'左の黄色い星'},{kind:'plain',text:first.slice('左の黄色い星'.length)}]};
+        if(mode!=='none') item.lab_b1={revision,strong:['strong','both','bad-strong'].includes(mode)?[strong]:[],figure:['figure','both','failed','no-registry','stale','unlisted'].includes(mode)?{...anchor,id:mode==='unlisted'?'unknown':'syn-figure'}:null};
+        if(mode==='bad-strong') strong.runs[0].text='別の語';
+        const staleSecond=second.replace('山形は背景','山形は判断の対象');
+        if(mode==='stale') {
+          const revised=[first,staleSecond,unchanged].join('\n\n');
+          if(kind==='news')item.details=revised;else item.blocks[0].text=revised;
+          item.lab_b1.revision=JSON.stringify(kind==='news'?[[field,[first,staleSecond,unchanged]]]:[['lead',[]],[field,[first,staleSecond,unchanged]]]);
+        }
+        const registry=mode==='no-registry'?null:{figures:{'syn-figure':{article:id,revision,field,index:0,paragraph:first,asset:'synthetic-artwork',alt:'黄色い星は左、淡い円は右、山形は下。',caption:'星と円の位置関係を示した説明図。',source:'編集部の合成資料',credit:'Fixture Press',basis:'illustration'}}};
+        const data=JSON.stringify(test);
+        const page=await context.newPage();
+        const pending=[]; const errors=[];
+        page.on("pageerror",error=>errors.push(String(error)));
+        await page.addInitScript(({registry,doc,cfg})=>{
+          if(registry)globalThis.__lab018B1Synthetic=registry;
+          window.fetch=async input=>{
+            const key=typeof input==='string'?input:input.url;
+            const value=({'./data/site-config.json':cfg,'./data/feed.json':doc})[key];
+            if(value===undefined)throw new Error('unexpected fixture request');
+            return new Response(value,{status:200,headers:{'content-type':'application/json'}});
+          };
+        },{registry,doc:data,cfg:config});
+        await page.route('**/*',route=>{
+          const url=new URL(route.request().url());
+          if(url.origin!==origin){pending.push(url.href);return route.abort();}
+          if(url.pathname==='/index.html')return route.fulfill({contentType:'text/html; charset=utf-8',body:template.replace(digest(feed),digest(data))});
+          if(url.pathname==='/assets/synthetic-artwork.svg'){
+            liveDiagramRequests++;
+            if(mode==='failed')return route.fulfill({status:404});
+          }
+          if(fixtureFiles.has(url.pathname)||emptyIcons.has(url.pathname))return route.continue();
+          pending.push(url.href);return route.abort();
+        });
+        const old=liveDiagramRequests;
+        await page.goto(origin+'/index.html#'+(kind==='news'?'article':'letter')+'/'+id);
+        const body=page.locator(kind==='news'?'.detail-callout--details':'.letter-block').first();
+        await body.waitFor();
+        await page.locator('button[data-reader-size="standard"]').click();
+        assert.equal(await page.locator('.reader-content').getAttribute('data-reader-size'),'standard');
+        assert.deepEqual(await body.locator(':scope > p').allTextContents(),[first,mode==='stale'?staleSecond:second,unchanged],kind+'/'+mode+' exact paragraphs');
+        assert.equal(await body.locator(':scope > p strong').count(),['strong','both'].includes(mode)?1:0,kind+'/'+mode+' bold');
+        const expectFigure=['figure','both','failed'].includes(mode), figure=body.locator('.body-diagram');
+        assert.equal(await figure.count(),Number(expectFigure),kind+'/'+mode+' figure count');
+        if(kind==='news')assert.equal(await page.locator('.article-hero img[src$="/assets/synthetic-avatar-a.svg"]').count(),1,mode+' hero unchanged');
+        if(expectFigure){
+          assert.equal(await figure.evaluate(f=>f.previousElementSibling.textContent),first,kind+'/'+mode+' figure anchor');
+          assert.match(await figure.locator('figcaption').innerText(),/説明用の架空図.*星と円.*合成資料/s,kind+'/'+mode+' caption and provenance');
+          await figure.locator('img').evaluate(img=>{if(img.complete)return;return new Promise(resolve=>{img.addEventListener('load',resolve,{once:true});img.addEventListener('error',resolve,{once:true});});});
+          assert.equal(await figure.locator('img').evaluate(img=>img.naturalWidth>0),mode!=='failed');
+          if(mode==='failed'){
+            assert.match(await figure.locator('figcaption').innerText(),/星と円の位置関係.*合成資料.*Fixture Press/s,'404 keeps the approved caption, source and credit');
+            assert.equal(await figure.locator('img').getAttribute('alt'),'黄色い星は左、淡い円は右、山形は下。');
+          }
+        } else {
+          assert.equal(liveDiagramRequests,old,kind+'/'+mode+' ineligible asset not fetched');
+          assert.ok(!(await body.innerText()).includes('星と円の位置関係を示した説明図。'),kind+'/'+mode+' no expired caption');
+        }
+        assert.deepEqual(pending,[]);
+        assert.ok(await page.locator('.reader-content').evaluate(el=>el.scrollWidth<=el.clientWidth+1),kind+'/'+mode+' width '+width);
+        if(cases.indexOf(mode)<4){
+          const label='LAB018B1-'+width+'-'+kind+'-'+mode;
+          await body.screenshot({path:path.join(screenshots,label+'.png')});
+          results.push({width,kind,mode,html:await body.innerHTML()});
+        }
+        if(width!==1320){
+          await page.locator('button[data-reader-size="xlarge"]').click();
+          assert.equal(await page.locator('.reader-content').getAttribute('data-reader-size'),'xlarge');
+          assert.ok(await page.locator('.reader-content').evaluate(el=>el.scrollWidth<=el.clientWidth+1),kind+'/'+mode+' max size '+width);
+        }
+        assert.deepEqual(errors,[]);
+        await page.close();
+      }
+    } finally {await context.close();}
+  }
+  fs.writeFileSync(path.join(screenshots,'LAB018B1-rendered.json'),JSON.stringify(results,null,2));
+  console.log('PASS LAB-018 B.1: 24 width × kind × variant samples; 10 rejection/failure checks');
 }
 
 main().catch(error => { console.error(error); process.exitCode = 1; });

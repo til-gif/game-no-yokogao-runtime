@@ -341,7 +341,7 @@ function sourceLinks(a){
   a.sources.map(s=>'<a class="src" href="'+esc(safeUrl(s.url))+'" target="_blank" rel="noopener noreferrer">↗ '+esc(s.label)+' を開く</a>').join('')+
   '</section>';
 }
-function openArticle(id,fromRoute=false){const a=item(id);if(!a||isLetter(a))return;stampRead(id);if(!fromRoute)setRoute('article',id);showModal(`<div class="eyebrow">${esc(a.badge)} · ${esc(a.date)}</div><h2 id="sheetTitle">${esc(a.title)}</h2>${articleCorrectionNotices(a)}<div class="pills"><span class="pill">${esc(a.platform)}</span></div>${articleHero(a)}<div class="sheetlabel">ニュースの要点</div><div class="article-overview">${proseParagraphs(a.short)}</div><section class="detail-callout detail-callout--point" aria-label="ここがポイント"><h3 class="detail-callout-title"><svg class="detail-section-icon" viewBox="0 0 32 32" aria-hidden="true" focusable="false"><rect x="2" y="2" width="28" height="28" rx="9" fill="#D95494"/><path d="M16 5 20.1 12 27 16l-6.9 4L16 27l-4.1-7L5 16l6.9-4Z" fill="white"/><circle cx="16" cy="16" r="3" fill="#D95494"/></svg>ここがポイント</h3>${proseParagraphs(a.why)}</section>${a.explain?`<div class="explainbox">${shortGuideHeading(a)}${proseParagraphs(a.explain.simple)}<div class="explain-watch"><small>補足：</small>${proseParagraphs(a.explain.watch, supplementalLink)}</div></div>`:''}${seriesGuide(a)}${perspectivePanel(a)}<section class="detail-callout detail-callout--details" aria-label="もう少し詳しく"><h3 class="detail-callout-title"><svg class="detail-section-icon" viewBox="0 0 32 32" aria-hidden="true" focusable="false"><rect x="2" y="2" width="28" height="28" rx="9" fill="#307AC4"/><path d="M9 7.5h10l4.5 4.5v12.5H9Z" fill="none" stroke="white" stroke-width="2.5" stroke-linejoin="round"/><path d="M18 7.5V13h5.5M12.5 17.5h7M12.5 21h6" fill="none" stroke="white" stroke-width="2" stroke-linecap="round"/></svg>もう少し詳しく</h3>${proseParagraphs(a.details)}</section>${quoteBlocks(a)}${inlineVideoSection(a)}${sourceLinks(a)}<button class="btn" data-share="article:${esc(a.id)}">↗ この記事を共有</button>${authorSignature(a)}<p class="sample-disclaimer">${DATA.is_sample?"※ デモ記事です。公開前に情報を再確認します。":"※ 編集部の見解と、確認できた事実を区別してお読みください。"}</p>`,true)}
+function openArticle(id,fromRoute=false){const a=item(id);if(!a||isLetter(a))return;const body=bodyWithFixtureAids(a);stampRead(id);if(!fromRoute)setRoute('article',id);showModal(`<div class="eyebrow">${esc(a.badge)} · ${esc(a.date)}</div><h2 id="sheetTitle">${esc(a.title)}</h2>${articleCorrectionNotices(a)}<div class="pills"><span class="pill">${esc(a.platform)}</span></div>${articleHero(a)}<div class="sheetlabel">ニュースの要点</div><div class="article-overview">${proseParagraphs(a.short)}</div><section class="detail-callout detail-callout--point" aria-label="ここがポイント"><h3 class="detail-callout-title"><svg class="detail-section-icon" viewBox="0 0 32 32" aria-hidden="true" focusable="false"><rect x="2" y="2" width="28" height="28" rx="9" fill="#D95494"/><path d="M16 5 20.1 12 27 16l-6.9 4L16 27l-4.1-7L5 16l6.9-4Z" fill="white"/><circle cx="16" cy="16" r="3" fill="#D95494"/></svg>ここがポイント</h3>${proseParagraphs(a.why)}</section>${a.explain?`<div class="explainbox">${shortGuideHeading(a)}${proseParagraphs(a.explain.simple)}<div class="explain-watch"><small>補足：</small>${proseParagraphs(a.explain.watch, supplementalLink)}</div></div>`:''}${seriesGuide(a)}${perspectivePanel(a)}<section class="detail-callout detail-callout--details" aria-label="もう少し詳しく"><h3 class="detail-callout-title"><svg class="detail-section-icon" viewBox="0 0 32 32" aria-hidden="true" focusable="false"><rect x="2" y="2" width="28" height="28" rx="9" fill="#307AC4"/><path d="M9 7.5h10l4.5 4.5v12.5H9Z" fill="none" stroke="white" stroke-width="2.5" stroke-linejoin="round"/><path d="M18 7.5V13h5.5M12.5 17.5h7M12.5 21h6" fill="none" stroke="white" stroke-width="2" stroke-linecap="round"/></svg>もう少し詳しく</h3>${body('details',a.details)}</section>${quoteBlocks(a)}${inlineVideoSection(a)}${sourceLinks(a)}<button class="btn" data-share="article:${esc(a.id)}">↗ この記事を共有</button>${authorSignature(a)}<p class="sample-disclaimer">${DATA.is_sample?"※ デモ記事です。公開前に情報を再確認します。":"※ 編集部の見解と、確認できた事実を区別してお読みください。"}</p>`,true)}
 /* Editorial paragraph layout: legacy ideographic paragraph seams and explicit
    blank lines become real paragraphs; never split after every sentence.
    Each fragment passes through esc() (no feed-provided HTML is trusted). */
@@ -354,16 +354,70 @@ function supplementalLink(text,rawParagraph){
   return `<a href="${esc(url.href)}" target="_blank" rel="noopener noreferrer">${esc(text)}</a>`;
  }catch{return esc(text)}
 }
-function proseParagraphs(value,renderText=esc){
+function visibleParagraphs(value){
  const text=String(value??'').replace(/\r\n?/g,'\n');
- if(!text)return '';
+ if(!text)return [];
  return text.replace(/([。！？])\u3000+(?=\S)/gu,'$1\n\n')
-  .split(/\n\s*\n/u).map(rawParagraph=>{
-   const visible=rawParagraph.trim().replace(/\n/g,' ');
-   return visible?`<p>${renderText(visible,rawParagraph)}</p>`:'';
-  }).join('');
+  .split(/\n\s*\n/u).map(raw=>({raw,text:raw.trim().replace(/\n/g,' ')})).filter(p=>p.text);
 }
-function openLetter(id,fromRoute=false){const l=item(id);if(!l||!isLetter(l))return;stampRead(id);if(!fromRoute)setRoute('letter',id);showModal(`${letterHero(l,true)}<div class="letter-intro">${proseParagraphs(l.lead)}</div>${l.blocks.map(b=>`<section class="letter-block"><h3>${esc(b.title)}</h3>${proseParagraphs(b.text)}</section>`).join('')}<div class="sheetlabel">この記事とつながるニュース</div><div class="related">${l.related.map(id=>{const a=item(id);return a?`<button data-detail="${esc(a.id)}">${esc(a.title)} ↗</button>`:''}).join('')}</div><button class="btn" data-share="letter:${esc(l.id)}">↗ このコラムを共有</button>${authorSignature(l)}<p class="sample-disclaimer">${DATA.is_sample?"※ デモ用コラムです。":"※ 編集部の見解と事実は区別しています。"}</p>`,true)}
+function proseParagraphs(value,renderText=esc){
+ return visibleParagraphs(value).map(p=>`<p>${renderText(p.text,p.raw)}</p>`).join('');
+}
+// Lab 018 B.1: no live resolver, extra feed route, or source URL. The local
+// synthetic harness provides an independent, fixed asset/credit record.
+const aidShape=(o,keys)=>o!==null&&typeof o==='object'&&!Array.isArray(o)&&Object.keys(o).length===keys.length&&keys.every(k=>Object.hasOwn(o,k));
+const aidText=(s,max)=>typeof s==='string'&&s.length<=max&&s.trim()!==''&&!/[\uD800-\uDFFF]/u.test(s);
+function bodyWithFixtureAids(item){
+ const plain=(_,value)=>proseParagraphs(value);
+ const fixture=globalThis.__lab018B1Synthetic;
+ const aids=item.lab_b1;
+ if(DATA.is_sample!==true||DATA.publication_state!=='demo'||!aidShape(fixture,['figures'])||
+    !aidShape(aids,['revision','strong','figure'])||!Array.isArray(aids.strong)||aids.strong.length>4)return plain;
+ const slots=new Map((isLetter(item)?[['lead',item.lead],...item.blocks.map((b,i)=>['block:'+i,b.text])]:[['details',item.details]])
+  .map(([key,value])=>[key,visibleParagraphs(value)]));
+ const revision=JSON.stringify([...slots].map(([key,parts])=>[key,parts.map(p=>p.text)]));
+ if(aids.revision!==revision)return plain;
+ const matching=a=>typeof a.field==='string'&&Number.isSafeInteger(a.index)&&a.index>=0&&
+  aidText(a.paragraph,12000)&&slots.get(a.field)?.[a.index]?.text===a.paragraph;
+ const marks=new Map();
+ for(const a of aids.strong){
+  if(!aidShape(a,['field','index','paragraph','runs'])||!matching(a)||!Array.isArray(a.runs)||
+     a.runs.length<2||a.runs.length>9||typeof Intl.Segmenter!=='function')return plain;
+  const key=a.field+':'+a.index;
+  if(marks.has(key))return plain;
+  const checkpoints=new Set([...new Intl.Segmenter('ja',{granularity:'grapheme'}).segment(a.paragraph)].map(o=>o.index));
+  let used=0,combined='',emphasis=false;
+  for(const run of a.runs){
+   if(!aidShape(run,['kind','text'])||!['plain','strong'].includes(run.kind)||
+      typeof run.text!=='string'||!run.text.length||run.text.length>12000||/[\uD800-\uDFFF]/u.test(run.text)||!checkpoints.has(used))return plain;
+   used+=run.text.length;combined+=run.text;emphasis||=run.kind==='strong';
+  }
+  if(!emphasis||combined!==a.paragraph)return plain;
+  marks.set(key,a.runs);
+ }
+ let diagram=null;
+ if(aids.figure!==null){
+  const a=aids.figure;
+  if(!aidShape(a,['field','index','paragraph','id'])||!matching(a)||a.id!=='syn-figure'||
+     !aidShape(fixture.figures,['syn-figure']))return plain;
+  const e=fixture.figures[a.id];
+  if(!aidShape(e,['article','revision','field','index','paragraph','asset','alt','caption','source','credit','basis'])||
+     e.article!==item.id||e.revision!==revision||e.field!==a.field||e.index!==a.index||e.paragraph!==a.paragraph||
+     e.asset!=='synthetic-artwork'||e.basis!=='illustration'||![e.alt,e.caption,e.source,e.credit].every(x=>aidText(x,400)))return plain;
+  diagram={key:a.field+':'+a.index,record:e};
+ }
+ return (field,value)=>{
+  const parts=slots.get(field);
+  if(!parts)return proseParagraphs(value);
+  return parts.map((p,i)=>{
+   const key=field+':'+i, runs=marks.get(key);
+   const copy=runs?runs.map(r=>r.kind==='strong'?`<strong>${esc(r.text)}</strong>`:esc(r.text)).join(''):esc(p.text);
+   const e=diagram?.key===key?diagram.record:null;
+   return `<p>${copy}</p>`+(e?`<figure class="body-diagram"><img src="./assets/synthetic-artwork.svg" alt="${esc(e.alt)}" referrerpolicy="no-referrer"><figcaption><strong>説明用の架空図</strong>　${esc(e.caption)}<br>出典：${esc(e.source)} ／ 制作：${esc(e.credit)}</figcaption></figure>`:'');
+  }).join('');
+ };
+}
+function openLetter(id,fromRoute=false){const l=item(id);if(!l||!isLetter(l))return;const body=bodyWithFixtureAids(l);stampRead(id);if(!fromRoute)setRoute('letter',id);showModal(`${letterHero(l,true)}<div class="letter-intro">${body('lead',l.lead)}</div>${l.blocks.map((b,i)=>`<section class="letter-block"><h3>${esc(b.title)}</h3>${body('block:'+i,b.text)}</section>`).join('')}<div class="sheetlabel">この記事とつながるニュース</div><div class="related">${l.related.map(id=>{const a=item(id);return a?`<button data-detail="${esc(a.id)}">${esc(a.title)} ↗</button>`:''}).join('')}</div><button class="btn" data-share="letter:${esc(l.id)}">↗ このコラムを共有</button>${authorSignature(l)}<p class="sample-disclaimer">${DATA.is_sample?"※ デモ用コラムです。":"※ 編集部の見解と事実は区別しています。"}</p>`,true)}
 function openVideo(id){const a=item(id);if(!a||!a.video)return;if(SITE.video.mode==='mock'){showModal(`<div class="kicker">SYNTHETIC VIDEO / 合成動画</div><h2 id="sheetTitle">${esc(a.videoName||a.title)}</h2><video class="video" data-runtime-mock="true" controls muted playsinline poster="${esc(SITE.video.poster)}"><source src="${esc(SITE.video.source)}" type="video/webm"></video><p>自作の合成動画fixtureです。外部通信は行いません。</p>`);return}if(!/^[A-Za-z0-9_-]{11}$/.test(a.video))return;const u=`https://www.youtube.com/watch?v=${encodeURIComponent(a.video)}`;showModal(`<div class="kicker">OFFICIAL VIDEO / 外部動画</div><h2 id="sheetTitle">${esc(a.videoName||a.title)}</h2><iframe class="video" src="https://www.youtube-nocookie.com/embed/${encodeURIComponent(a.video)}?autoplay=1&rel=0" title="${esc(a.videoName||a.title)}" allow="autoplay;encrypted-media;picture-in-picture;web-share" referrerpolicy="strict-origin-when-cross-origin" allowfullscreen></iframe><p>端末によって埋め込み再生できない場合があります。</p><a class="src" href="${esc(u)}" rel="noopener noreferrer" target="_blank">▶ YouTubeで開く ↗</a>`)}
 function closeModal(fromHistory=false){document.getElementById('modalMount').innerHTML='';document.body.classList.remove('modal-open');if(!fromHistory&&/^#(article|letter)\//.test(location.hash))history.replaceState(null,'',location.href.split('#')[0])}
 function setRoute(kind,id){const slug=`#${kind}/${encodeURIComponent(id)}`;if(location.hash!==slug)history.pushState(null,'',slug)}
